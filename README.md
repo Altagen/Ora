@@ -211,6 +211,15 @@ cargo test
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
+Before a pull request, run the gate — fmt, clippy, every test (including a local
+install/update suite against a `file://` registry and a 127.0.0.1 server), `cargo audit`,
+a release build and the e2e suites. It uses the host's cargo, or podman/docker when
+there is none:
+
+```bash
+bash scripts/gate.sh
+```
+
 ---
 
 ## Documentation
