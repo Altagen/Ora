@@ -82,7 +82,11 @@ pub fn parse_checksum_file(content: &str, filename: &str) -> Option<String> {
                 None => continue, // Skip malformed line
             };
 
-            if file == filename || file.ends_with(filename) {
+            // The listed name, without a directory part (`./x`, `dist/x`), must be the
+            // file exactly. `ends_with` used to stand here, so `other-tool.tar.gz` vouched
+            // for `tool.tar.gz` — any file whose name ended the same way.
+            let listed = file.rsplit('/').next().unwrap_or(file);
+            if listed == filename {
                 return Some(hash.to_string());
             }
         }
@@ -101,6 +105,20 @@ pub fn parse_single_hash(content: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_checksum_file_matches_the_name_exactly() {
+        let content = "aaaa  other-tool-1.0.tar.gz\nbbbb  ./dist/tool-1.0.tar.gz\n";
+        assert_eq!(
+            parse_checksum_file(content, "tool-1.0.tar.gz"),
+            Some("bbbb".to_string())
+        );
+        // A name that merely ends the same way vouches for nothing.
+        assert_eq!(
+            parse_checksum_file("aaaa  other-tool-1.0.tar.gz\n", "tool-1.0.tar.gz"),
+            None
+        );
+    }
 
     #[tokio::test]
     async fn test_compute_checksum_known_answers() {
