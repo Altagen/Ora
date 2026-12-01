@@ -244,6 +244,10 @@ impl Extractor {
                         ))?;
                     }
 
+                    // The archive's mode, read before `take` consumes the entry.
+                    #[cfg(unix)]
+                    let unix_mode = entry.header().mode().ok();
+
                     // Extract file with size limit (defense in depth)
                     let mut limited_reader = entry.take(MAX_EXTRACTED_FILE_SIZE);
                     let mut outfile = File::create(&safe_path)
@@ -251,6 +255,20 @@ impl Extractor {
 
                     std::io::copy(&mut limited_reader, &mut outfile)
                         .context(format!("Failed to extract file: {}", safe_path.display()))?;
+
+                    // `set_preserve_permissions(false)` above governs tar's own `unpack`,
+                    // which this loop does not call — so files came out 0644 and a
+                    // packaged binary lost its execute bit. Keep the permission bits, never
+                    // SUID or SGID, as the zip path does.
+                    #[cfg(unix)]
+                    if let Some(mode) = unix_mode {
+                        use std::os::unix::fs::PermissionsExt;
+                        std::fs::set_permissions(
+                            &safe_path,
+                            std::fs::Permissions::from_mode(mode & 0o0777),
+                        )
+                        .context("Failed to set file permissions")?;
+                    }
                 }
                 tar::EntryType::Directory => {
                     // Directory - count as file but no size
@@ -405,6 +423,38 @@ mod tests {
             zip.write_all(body).expect("write entry");
         }
         zip.finish().expect("finish zip");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_tar_gz_keeps_the_execute_bit_and_drops_suid() {
+        use flate2::write::GzEncoder;
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("pkg.tar.gz");
+        {
+            let gz = GzEncoder::new(
+                File::create(&archive).unwrap(),
+                flate2::Compression::default(),
+            );
+            let mut tar = tar::Builder::new(gz);
+            for (name, mode) in [("tool", 0o755), ("setuid-tool", 0o4755), ("doc", 0o644)] {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(2);
+                header.set_mode(mode);
+                header.set_cksum();
+                tar.append_data(&mut header, name, &b"hi"[..]).unwrap();
+            }
+            tar.into_inner().unwrap().finish().unwrap();
+        }
+        let dest = dir.path().join("out");
+        Extractor::extract(&archive, &dest).expect("extract");
+
+        let mode = |p: &str| fs::metadata(dest.join(p)).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode("tool"), 0o755);
+        assert_eq!(mode("setuid-tool"), 0o755);
+        assert_eq!(mode("doc"), 0o644);
     }
 
     #[test]
