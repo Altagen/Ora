@@ -23,11 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
-
       - name: Setup Rust
         # The version and components are rust-toolchain.toml's; rustup reads it.
         run: rustup toolchain install
@@ -46,11 +41,6 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v6
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
 
       - name: Setup Rust
         # The version and components are rust-toolchain.toml's; rustup reads it.
@@ -76,11 +66,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
 
       - name: Setup Rust
         # The version and components are rust-toolchain.toml's; rustup reads it.

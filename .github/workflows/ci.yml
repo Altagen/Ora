@@ -46,16 +46,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install system dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
-
-      - name: Install system dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install nettle
-
       - name: Install Rust toolchain
         # The version and components are rust-toolchain.toml's; rustup reads it.
         run: rustup toolchain install
@@ -82,11 +72,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
-
       - name: Install Rust toolchain
         # The version and components are rust-toolchain.toml's; rustup reads it.
         run: rustup toolchain install
@@ -110,11 +95,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
 
       - name: Install Rust toolchain
         # The version and components are rust-toolchain.toml's; rustup reads it.
@@ -153,24 +133,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install system dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
-
       - name: Install cross-compilation dependencies (Linux ARM64)
         if: runner.os == 'Linux' && matrix.task == 'build-linux-arm64'
         run: |
+          # Its own update: the nettle step that used to run one first is gone.
+          sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++" >> $GITHUB_ENV
           echo "AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar" >> $GITHUB_ENV
-
-      - name: Install system dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install nettle
 
       - name: Install Rust toolchain
         # The version and components are rust-toolchain.toml's; rustup reads it.
