@@ -15,9 +15,11 @@ tasks:
       - cargo build
 
   test:
-    desc: Run all tests
+    desc: Run all tests — unit and integration, which CI runs
     cmds:
-      - cargo test --lib --all-features
+      # `--lib` stood here, so CI never ran tests/*.rs: the registry, search and local
+      # install/update suites only ever ran on a developer's machine.
+      - cargo test --all-features
 
   test-verbose:
     desc: Run tests with output
@@ -125,7 +127,14 @@ tasks:
         for file in {{.BINARY_NAME}}-{{.VERSION}}-*; do
           # Only process binary files (exclude .sha256, .tar.gz, .txt)
           if [ -f "$file" ] && [[ ! "$file" =~ \.(sha256|tar\.gz|txt|sbom\.json)$ ]]; then
-            tar -czf "$file.tar.gz" "$file"
+            # The archive holds one file named `{{.BINARY_NAME}}`, not the versioned name:
+            # ora.repo installs `binaries = ["ora"]`, and a versioned name inside the
+            # archive meant Ora could not install or update itself. A staging copy
+            # rather than `--transform`, which macOS's bsdtar does not have.
+            stage=$(mktemp -d)
+            cp "$file" "$stage/{{.BINARY_NAME}}"
+            tar -czf "$file.tar.gz" -C "$stage" {{.BINARY_NAME}}
+            rm -rf "$stage"
             echo "Created archive $file.tar.gz"
           fi
         done

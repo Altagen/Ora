@@ -34,6 +34,17 @@ jobs:
             exit 1
           fi
 
+      # 0.2.7 was tagged with Cargo.toml still at 0.2.6, and the release went out as
+      # "0.2.7" carrying ora-0.2.6-* archives: the version is read from Cargo.toml for
+      # the file names and from the tag for the release, and nothing compared them.
+      - name: Check the tag matches Cargo.toml
+        run: |
+          CARGO_VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          if [ "$CARGO_VERSION" != "${{ github.ref_name }}" ]; then
+            echo "::error::Tag ${{ github.ref_name }} but Cargo.toml says $CARGO_VERSION"
+            exit 1
+          fi
+
   # Create draft release with changelog
   create-release:
     name: 📋 Create Release
@@ -63,7 +74,7 @@ jobs:
 
       - name: Create draft release
         id: create_release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: Ora ${{ steps.version.outputs.version }}
@@ -90,11 +101,11 @@ jobs:
             task: build-linux-arm64
             platform: linux-arm64
             target: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: macos-26-intel
             task: build-macos-amd64
             platform: macos-amd64
             target: ""
-          - os: macos-latest
+          - os: macos-26-intel
             task: build-macos-arm64
             platform: macos-arm64
             target: ""
@@ -103,27 +114,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install system dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
-
       - name: Install cross-compilation dependencies (Linux ARM64)
         if: runner.os == 'Linux' && matrix.task == 'build-linux-arm64'
         run: |
+          # Its own update: the nettle step that used to run one first is gone.
+          sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++" >> $GITHUB_ENV
           echo "AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar" >> $GITHUB_ENV
 
-      - name: Install system dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install nettle
-
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Install Task
         uses: arduino/setup-task@v2
@@ -133,6 +137,29 @@ jobs:
 
       - name: Build binary
         run: task ${{ matrix.task }}
+
+      # A cross-compiled binary is never run here (the macOS runner is Intel, so the arm64
+      # archive is built and not executed), so at least the file has to be the
+      # architecture its name says. `file` speaks for both ELF and Mach-O.
+      - name: Check the binary's architecture
+        shell: bash
+        run: |
+          case "${{ matrix.task }}" in
+            build-linux-amd64) want='x86-64' ;;
+            build-linux-arm64) want='aarch64' ;;
+            build-macos-amd64) want='x86_64' ;;
+            build-macos-arm64) want='arm64' ;;
+            *) echo "::error::no expected architecture for ${{ matrix.task }}"; exit 1 ;;
+          esac
+          found=0
+          for f in dist/ora-*; do
+            case "$f" in *.tar.gz|*.sha256|*.deb|*.rpm|*.pkg|*.txt|*.json) continue ;; esac
+            found=1
+            desc=$(file -b "$f")
+            echo "$f: $desc"
+            echo "$desc" | grep -q -- "$want" || { echo "::error::$f is not $want"; exit 1; }
+          done
+          [ "$found" = 1 ] || { echo "::error::no binary in dist/"; exit 1; }
 
       - name: Create archive
         run: task archive
@@ -177,7 +204,7 @@ jobs:
           rm -rf staging
 
       - name: Upload archives to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           files: dist/*.tar.gz
@@ -186,7 +213,7 @@ jobs:
 
       - name: Upload Linux packages to release
         if: runner.os == 'Linux'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           files: |
@@ -197,7 +224,7 @@ jobs:
 
       - name: Upload macOS installer to release
         if: runner.os == 'macOS'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           files: dist/*.pkg
@@ -205,7 +232,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload checksums as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: checksum-${{ matrix.platform }}
           path: dist/*.sha256
@@ -221,13 +248,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nettle-dev
-
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Install Task
         uses: arduino/setup-task@v2
@@ -239,7 +262,7 @@ jobs:
         run: task sbom
 
       - name: Download checksum artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: checksum-*
           merge-multiple: true
@@ -252,7 +275,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Upload SBOM and SHA256SUMS.txt
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           files: |
@@ -270,7 +293,7 @@ jobs:
       contents: write
     steps:
       - name: Publish release
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             await github.rest.repos.updateRelease({

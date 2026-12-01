@@ -1,0 +1,8 @@
+# The Rust that builds Ora, in CI, in a release and on any checkout. rustup reads this
+# file wherever cargo runs, so there is one version to change.
+#
+# The workflows installed `stable` before, which is not a version: two runs a week apart
+# could compile the same commit with different compilers. Moving it is a deliberate edit.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]

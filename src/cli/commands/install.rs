@@ -24,15 +24,7 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
 
     log::info!("Installing package: {}", args.package);
 
-    // Parse package name and optional registry (package@registry syntax)
-    let (package_name, registry_name) = if args.package.contains('@') {
-        let parts: Vec<&str> = args.package.splitn(2, '@').collect();
-        (parts[0].to_string(), Some(parts[1].to_string()))
-    } else {
-        (args.package.clone(), None)
-    };
-
-    // Determine install mode
+    let (package_name, registry_name) = split_package_spec(&args.package);
     let install_mode = if args.system {
         InstallMode::System
     } else {
@@ -50,23 +42,81 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Load repo config and track registry source
-    let (repo_config, registry_source) = if let Some(repo_file) = &args.repo {
-        // Load from file
+    let resolved = resolve(
+        &package_name,
+        registry_name.as_deref(),
+        args.repo.as_deref(),
+        args.version.as_deref(),
+        args.allow_insecure,
+    )
+    .await?;
+    let installed_package =
+        fetch_and_deploy(&package_name, &resolved, install_mode, args.allow_insecure).await?;
+
+    db.packages.insert(package_name.clone(), installed_package);
+    save_installed_db(&db).await?;
+
+    AuditLogger::new()?
+        .log_install(
+            &package_name,
+            &resolved.version,
+            &resolved.registry_source,
+            true,
+        )
+        .await?;
+
+    println!(
+        "✅ Successfully installed {} {}",
+        package_name, resolved.version
+    );
+
+    Ok(())
+}
+
+/// `name` or `name@registry`.
+fn split_package_spec(spec: &str) -> (String, Option<String>) {
+    match spec.split_once('@') {
+        Some((name, registry)) => (name.to_string(), Some(registry.to_string())),
+        None => (spec.to_string(), None),
+    }
+}
+
+/// What a package resolves to before anything is downloaded: its definition, where that
+/// came from, the version to fetch, and this platform's names in its URLs.
+pub(crate) struct Resolved {
+    pub repo_config: RepoConfig,
+    pub registry_source: String,
+    pub version: String,
+    pub os: String,
+    pub arch: String,
+}
+
+/// Find the package definition and the version to install — `version`, or the highest
+/// non-prerelease one the source lists. Nothing is written.
+pub(crate) async fn resolve(
+    package_name: &str,
+    registry_name: Option<&str>,
+    repo_file: Option<&str>,
+    version: Option<&str>,
+    allow_insecure: bool,
+) -> Result<Resolved> {
+    let (repo_config, registry_source) = if let Some(repo_file) = repo_file {
         let content = tokio::fs::read_to_string(repo_file)
             .await
             .context("Failed to read .repo file")?;
         let config =
             toml::from_str::<RepoConfig>(&content).context("Failed to parse .repo file")?;
-        (config, format!("file:{}", repo_file))
+        // Absolute, so `ora update` finds the file again from any directory.
+        let absolute = std::fs::canonicalize(repo_file)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| repo_file.to_string());
+        (config, format!("file:{}", absolute))
     } else if let Some(registry) = registry_name {
-        // Find in specific registry
         let (config, reg_name) =
-            RegistryManager::find_package_in_specific_registry(&package_name, &registry).await?;
+            RegistryManager::find_package_in_specific_registry(package_name, registry).await?;
         (config, format!("registry:{}", reg_name))
     } else {
-        // Find in any registry
-        let (config, reg_name) = RegistryManager::find_package(&package_name).await?;
+        let (config, reg_name) = RegistryManager::find_package(package_name).await?;
         (config, format!("registry:{}", reg_name))
     };
 
@@ -84,12 +134,9 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
             GlobalConfig::default()
         }
     };
-    SecurityWarningManager::check_and_warn(&repo_config, args.allow_insecure, &global_config)?;
+    SecurityWarningManager::check_and_warn(&repo_config, allow_insecure, &global_config)?;
 
-    // Detect platform
     let platform = Platform::detect();
-
-    // Apply mappings (use helper methods for v1/v2 compatibility)
     let os_mapping = {
         let map = repo_config.get_os_map();
         if map.is_empty() {
@@ -98,7 +145,6 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
             map
         }
     };
-
     let arch_mapping = {
         let map = repo_config.get_arch_map();
         if map.is_empty() {
@@ -107,61 +153,75 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
             map
         }
     };
-
-    let mapped_os = platform.map_os(&os_mapping);
-    let mapped_arch = platform.map_arch(&arch_mapping);
-
+    let os = platform.map_os(&os_mapping);
+    let arch = platform.map_arch(&arch_mapping);
     log::info!(
         "Platform: {} ({}), Arch: {} ({})",
         platform.os,
-        mapped_os,
+        os,
         platform.arch,
-        mapped_arch
+        arch
     );
 
-    // Create provider and get version
-    let provider = create_provider(&repo_config)?;
-
-    let version = if let Some(v) = &args.version {
-        v.clone()
-    } else {
-        // Get latest non-prerelease version
-        let versions = provider.list_versions().await?;
-        let latest = versions
-            .iter()
-            .filter(|v| !v.prerelease)
-            .max_by(|a, b| {
-                // Use semver comparison if possible, fallback to string comparison
-                match (
-                    semver::Version::parse(&a.tag),
-                    semver::Version::parse(&b.tag),
-                ) {
-                    (Ok(v_a), Ok(v_b)) => v_a.cmp(&v_b),
-                    _ => a.tag.cmp(&b.tag),
-                }
-            })
-            .context("No versions available")?;
-        latest.tag.clone()
+    let version = match version {
+        Some(v) => v.to_string(),
+        None => {
+            let provider = create_provider(&repo_config)?;
+            let versions = provider.list_versions().await?;
+            versions
+                .iter()
+                .filter(|v| !v.prerelease)
+                .max_by(|a, b| {
+                    // Use semver comparison if possible, fallback to string comparison
+                    match (
+                        semver::Version::parse(&a.tag),
+                        semver::Version::parse(&b.tag),
+                    ) {
+                        (Ok(v_a), Ok(v_b)) => v_a.cmp(&v_b),
+                        _ => a.tag.cmp(&b.tag),
+                    }
+                })
+                .context("No versions available")?
+                .tag
+                .clone()
+        }
     };
 
+    Ok(Resolved {
+        repo_config,
+        registry_source,
+        version,
+        os,
+        arch,
+    })
+}
+
+/// Download, verify, extract and deploy one resolved version, and describe what was put
+/// where. The installed database is the caller's to update.
+///
+/// Each version deploys to its own directory and the binary links are replaced only at
+/// the end, so a failure anywhere before that leaves an installed version untouched.
+pub(crate) async fn fetch_and_deploy(
+    package_name: &str,
+    resolved: &Resolved,
+    install_mode: InstallMode,
+    allow_insecure: bool,
+) -> Result<InstalledPackage> {
+    let provider = create_provider(&resolved.repo_config)?;
+    let version = &resolved.version;
     log::debug!("Installing version: {}", version);
 
-    // Get download URL
     let download_url = provider
-        .get_download_url(&version, &mapped_os, &mapped_arch)
+        .get_download_url(version, &resolved.os, &resolved.arch)
         .await?;
-
     log::debug!("Download URL: {}", download_url);
 
-    // Download
     // Strip trailing slashes from URL before extracting filename
-    let url_without_trailing_slash = download_url.trim_end_matches('/');
-    let filename = url_without_trailing_slash
+    let filename = download_url
+        .trim_end_matches('/')
         .split('/')
         .next_back()
         .context("Invalid download URL")?;
-
-    // Validate that we got a non-empty filename
     if filename.is_empty() {
         anyhow::bail!(
             "Failed to extract filename from download URL: {}\n\
@@ -171,76 +231,58 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
     }
 
     let download_path = Cache::download_path(filename)?;
+    Downloader::new()?
+        .download(&download_url, &download_path)
+        .await?;
 
-    let downloader = Downloader::new()?;
-    downloader.download(&download_url, &download_path).await?;
-
-    // Verify
-    let verifier = Verifier::new()?;
-    verifier
+    Verifier::new()?
         .verify(
             &download_path,
-            &repo_config,
-            &version,
-            &mapped_os,
-            &mapped_arch,
-            args.allow_insecure,
+            &resolved.repo_config,
+            version,
+            &resolved.os,
+            &resolved.arch,
+            allow_insecure,
         )
         .await?;
 
-    // Extract
-    let extract_dir = Cache::download_path(&format!("{}_extract", args.package))?;
+    let extract_dir = Cache::download_path(&format!("{}_extract", package_name))?;
     Extractor::extract(&download_path, &extract_dir)?;
 
-    // Deploy
     let deployment = Deployer::deploy(
         &extract_dir,
-        &repo_config.install,
+        &resolved.repo_config.install,
         install_mode.clone(),
-        &args.package,
-        &version,
+        package_name,
+        version,
     )?;
 
-    // Run post-install script if configured
-    if let Some(post_install_script) = &repo_config.install.post_install {
+    if let Some(post_install_script) = &resolved.repo_config.install.post_install {
         let install_dir = std::path::PathBuf::from(&deployment.install_dir);
         run_post_install(
             post_install_script,
             &install_dir,
-            &version,
-            &repo_config.install.env,
-            args.allow_insecure,
+            version,
+            &resolved.repo_config.install.env,
+            allow_insecure,
         )
         .await?;
     }
 
-    // Update installed database
-    let installed_package = InstalledPackage {
+    Ok(InstalledPackage {
         schema_version: crate::config::migrations::CURRENT_SCHEMA_VERSION.to_string(),
-        name: package_name.clone(),
+        name: package_name.to_string(),
         version: version.clone(),
         installed_at: Utc::now(),
         install_mode: format!("{:?}", install_mode).to_lowercase(),
         install_dir: deployment.install_dir.clone(),
         files: deployment.files,
         symlinks: deployment.symlinks,
-        registry_source: registry_source.clone(),
+        registry_source: resolved.registry_source.clone(),
         checksums: Default::default(),
-        allow_insecure: args.allow_insecure,
+        allow_insecure,
         metadata: Default::default(),
-    };
-
-    db.packages.insert(package_name.clone(), installed_package);
-    save_installed_db(&db).await?;
-
-    // Audit log
-    AuditLogger::new()?
-        .log_install(&package_name, &version, &registry_source, true)
-        .await?;
-
-    println!("✅ Successfully installed {} {}", package_name, version);
-
-    Ok(())
+    })
 }
 
 async fn execute_local_install(args: InstallArgs) -> Result<()> {

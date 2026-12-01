@@ -9,6 +9,22 @@ use crate::storage::database::{load_global_config, save_global_config};
 pub struct RegistryManager;
 
 impl RegistryManager {
+    /// A registry URL has to be a URL Ora can follow. Which schemes a sync then accepts
+    /// is the security policy's call (`network.git.allowed_schemes`, HTTPS by default);
+    /// this only refuses what no policy could make work, at the command that took it.
+    fn check_registry_url(url: &str) -> Result<()> {
+        let parsed = url::Url::parse(url)
+            .map_err(|e| anyhow::anyhow!("'{}' is not a registry URL: {}", url, e))?;
+        match parsed.scheme() {
+            "https" | "http" | "ssh" | "git" | "file" => Ok(()),
+            other => anyhow::bail!(
+                "'{}' uses '{}://'; a registry is reached over https, http, ssh, git or file",
+                url,
+                other
+            ),
+        }
+    }
+
     pub async fn add_registry(
         name: String,
         url: String,
@@ -18,6 +34,8 @@ impl RegistryManager {
         branch: Option<String>,
         registry_dir: Option<String>,
     ) -> Result<()> {
+        Self::check_registry_url(&url)?;
+
         let mut config = load_global_config().await?;
 
         // Check if registry already exists
@@ -353,7 +371,7 @@ impl RegistryManager {
 
                 // Check remote URL
                 if let Ok(remote) = repo.find_remote("origin") {
-                    if let Some(url) = remote.url() {
+                    if let Ok(url) = remote.url() {
                         println!("  Remote: {}", url);
 
                         // Verify it matches the configured URL

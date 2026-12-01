@@ -244,6 +244,10 @@ impl Extractor {
                         ))?;
                     }
 
+                    // The archive's mode, read before `take` consumes the entry.
+                    #[cfg(unix)]
+                    let unix_mode = entry.header().mode().ok();
+
                     // Extract file with size limit (defense in depth)
                     let mut limited_reader = entry.take(MAX_EXTRACTED_FILE_SIZE);
                     let mut outfile = File::create(&safe_path)
@@ -251,6 +255,20 @@ impl Extractor {
 
                     std::io::copy(&mut limited_reader, &mut outfile)
                         .context(format!("Failed to extract file: {}", safe_path.display()))?;
+
+                    // `set_preserve_permissions(false)` above governs tar's own `unpack`,
+                    // which this loop does not call — so files came out 0644 and a
+                    // packaged binary lost its execute bit. Keep the permission bits, never
+                    // SUID or SGID, as the zip path does.
+                    #[cfg(unix)]
+                    if let Some(mode) = unix_mode {
+                        use std::os::unix::fs::PermissionsExt;
+                        std::fs::set_permissions(
+                            &safe_path,
+                            std::fs::Permissions::from_mode(mode & 0o0777),
+                        )
+                        .context("Failed to set file permissions")?;
+                    }
                 }
                 tar::EntryType::Directory => {
                     // Directory - count as file but no size
@@ -313,8 +331,13 @@ impl Extractor {
             let file = archive.by_index(i).context("Failed to read zip entry")?;
 
             // Get the file name and validate it
-            let file_name = file.name();
-            let entry_path = Path::new(file_name);
+            // zip 9 refuses a name it cannot decode instead of handing back a lossy one,
+            // and an entry whose name cannot be read cannot be placed safely either.
+            let file_name = file
+                .name()
+                .context("Zip entry has an unreadable name")?
+                .into_owned();
+            let entry_path = Path::new(&file_name);
 
             // Validate the path doesn't escape
             let safe_path = Self::validate_extraction_path(dest_dir, entry_path)?;
@@ -387,6 +410,92 @@ impl Extractor {
 mod tests {
     use super::*;
     use std::fs;
+
+    /// A zip written with the same crate that reads it, so the test follows the
+    /// crate's own format across major versions.
+    fn write_zip(path: &Path, entries: &[(&str, &[u8], u32)]) {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let mut zip = zip::ZipWriter::new(File::create(path).expect("create zip"));
+        for (name, body, mode) in entries {
+            zip.start_file(*name, SimpleFileOptions::default().unix_permissions(*mode))
+                .expect("start entry");
+            zip.write_all(body).expect("write entry");
+        }
+        zip.finish().expect("finish zip");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_tar_gz_keeps_the_execute_bit_and_drops_suid() {
+        use flate2::write::GzEncoder;
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("pkg.tar.gz");
+        {
+            let gz = GzEncoder::new(
+                File::create(&archive).unwrap(),
+                flate2::Compression::default(),
+            );
+            let mut tar = tar::Builder::new(gz);
+            for (name, mode) in [("tool", 0o755), ("setuid-tool", 0o4755), ("doc", 0o644)] {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(2);
+                header.set_mode(mode);
+                header.set_cksum();
+                tar.append_data(&mut header, name, &b"hi"[..]).unwrap();
+            }
+            tar.into_inner().unwrap().finish().unwrap();
+        }
+        let dest = dir.path().join("out");
+        Extractor::extract(&archive, &dest).expect("extract");
+
+        let mode = |p: &str| fs::metadata(dest.join(p)).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode("tool"), 0o755);
+        assert_eq!(mode("setuid-tool"), 0o755);
+        assert_eq!(mode("doc"), 0o644);
+    }
+
+    #[test]
+    fn test_zip_extracts_content_and_executable_bit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("pkg.zip");
+        write_zip(
+            &archive,
+            &[
+                ("bin/tool", b"#!/bin/sh\necho hi\n", 0o755),
+                ("README", b"doc", 0o644),
+            ],
+        );
+        let dest = dir.path().join("out");
+        Extractor::extract(&archive, &dest).expect("extract");
+
+        assert_eq!(
+            fs::read(dest.join("bin/tool")).unwrap(),
+            b"#!/bin/sh\necho hi\n"
+        );
+        assert_eq!(fs::read(dest.join("README")).unwrap(), b"doc");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &str| fs::metadata(dest.join(p)).unwrap().permissions().mode() & 0o7777;
+            assert_eq!(mode("bin/tool"), 0o755);
+            // The SUID mask is not tested here: ZipWriter strips those bits itself, so
+            // this writer cannot produce the archive that would exercise it.
+            assert_eq!(mode("README"), 0o644);
+        }
+    }
+
+    #[test]
+    fn test_zip_entry_escaping_the_destination_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("evil.zip");
+        write_zip(&archive, &[("../escaped", b"x", 0o644)]);
+        let dest = dir.path().join("out");
+        assert!(Extractor::extract(&archive, &dest).is_err());
+        assert!(!dir.path().join("escaped").exists());
+    }
 
     #[test]
     fn test_path_traversal_detection() {

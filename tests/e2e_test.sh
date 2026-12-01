@@ -47,7 +47,12 @@ print_summary() {
 TEST_DIR=$(mktemp -d)
 export ORA_CONFIG_DIR="$TEST_DIR/config"
 export ORA_CACHE_DIR="$TEST_DIR/cache"
-export ORA_BIN_DIR="$TEST_DIR/bin"
+# Ora links binaries into $HOME/.local/bin and has no variable for it (ORA_BIN_DIR was
+# set here and read by nothing), so HOME moves too, with the data dir: otherwise an
+# install in this suite lands in the real ~/.local of whoever runs it.
+export ORA_DATA_DIR="$TEST_DIR/data"
+export HOME="$TEST_DIR/home"
+mkdir -p "$HOME/.local/bin"
 
 echo "Test directory: $TEST_DIR"
 echo "Binary path: $ORA_BINARY"
@@ -259,7 +264,7 @@ fi
 
 # Test 21: Add a test registry for verify tests
 print_test "Testing 'ora registry verify' setup (add test registry)"
-$ORA_BINARY registry add test-verify-reg https://github.com/brandy223/ora-registry.git > /dev/null 2>&1 || true
+$ORA_BINARY registry add test-verify-reg https://github.com/Altagen/Ora.git > /dev/null 2>&1 || true
 if $ORA_BINARY registry list 2>&1 | grep -q "test-verify-reg"; then
     print_success "Test registry added for verification tests"
 else
@@ -280,7 +285,7 @@ print_test "Testing 'ora registry verify' shows detailed information"
 OUTPUT=$($ORA_BINARY registry verify test-verify-reg 2>&1 || true)
 if echo "$OUTPUT" | grep -q "Registry found in configuration" && \
    echo "$OUTPUT" | grep -q "Valid git repository" && \
-   echo "$OUTPUT" | grep -q "packages.*directory exists"; then
+   echo "$OUTPUT" | grep -q "ora-registry.*directory exists"; then
     print_success "Registry verify shows detailed validation steps"
 else
     print_error "Registry verify should show detailed validation info"

@@ -309,11 +309,7 @@ impl RegistrySync {
                 }
             })?;
             reference.set_target(fetch_commit.id(), "Fast-forward")?;
-            repo.set_head(
-                reference
-                    .name()
-                    .ok_or_else(|| git2::Error::from_str("Invalid reference name"))?,
-            )?;
+            repo.set_head(reference.name()?)?;
             repo.checkout_head(Some(git2::build::CheckoutBuilder::default().force()))?;
         }
 

@@ -43,7 +43,7 @@ sudo rpm -i ora-VERSION-linux-amd64.rpm
 curl -LO https://github.com/Altagen/Ora/releases/latest/download/ora-VERSION-linux-amd64.tar.gz
 tar xzf ora-VERSION-linux-amd64.tar.gz
 mkdir -p ~/.local/bin
-mv ora-VERSION-linux-amd64 ~/.local/bin/ora
+mv ora ~/.local/bin/ora
 ```
 
 Replace `VERSION` with the latest release tag (e.g. `0.2.5`) and `amd64` with `arm64` for ARM machines.
@@ -89,13 +89,13 @@ works immediately without any extra step.
 curl -LO https://github.com/Altagen/Ora/releases/latest/download/ora-VERSION-macos-amd64.tar.gz
 tar xzf ora-VERSION-macos-amd64.tar.gz
 mkdir -p ~/.local/bin
-mv ora-VERSION-macos-amd64 ~/.local/bin/ora
+mv ora ~/.local/bin/ora
 
 # Apple Silicon (arm64)
 curl -LO https://github.com/Altagen/Ora/releases/latest/download/ora-VERSION-macos-arm64.tar.gz
 tar xzf ora-VERSION-macos-arm64.tar.gz
 mkdir -p ~/.local/bin
-mv ora-VERSION-macos-arm64 ~/.local/bin/ora
+mv ora ~/.local/bin/ora
 ```
 
 Make sure `~/.local/bin` is in your `PATH`:

@@ -22,7 +22,7 @@ Ora is a package manager for installing and managing pre-compiled binaries from 
 
 - **Multi-source support** — GitHub Releases, GitLab, custom APIs, webpage scraping, direct URLs
 - **Dual registry modes** — Git-based collections or direct HTTPS endpoints
-- **Security-focused** — Checksum verification, GPG signatures, SSRF prevention, zip bomb protection
+- **Security-focused** — Checksum verification, SSRF prevention, zip bomb protection (GPG signatures are [not implemented yet](docs/contributing/roadmap.md))
 - **Zero root required** — Installs to `~/.local` by default
 - **Cross-platform** — Automatic OS/architecture detection
 - **Flexible** — Webpage scraping for software without APIs
@@ -36,7 +36,6 @@ Ora is a package manager for installing and managing pre-compiled binaries from 
 - **Async Runtime**: tokio
 - **HTTP Client**: reqwest
 - **Git**: git2
-- **GPG**: sequoia-openpgp (optional feature)
 - **Checksums**: sha2
 - **Build System**: Task (go-task)
 
@@ -81,11 +80,11 @@ Download the pre-compiled binary for your platform from the [Releases page](http
 ```bash
 # Linux x86_64
 curl -fsSL https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-linux-amd64.tar.gz | tar xz
-sudo install -m 755 ora-<version>-linux-amd64 /usr/local/bin/ora
+sudo install -m 755 ora /usr/local/bin/ora
 
 # macOS (Apple Silicon)
 curl -fsSL https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-macos-arm64.tar.gz | tar xz
-sudo install -m 755 ora-<version>-macos-arm64 /usr/local/bin/ora
+sudo install -m 755 ora /usr/local/bin/ora
 ```
 
 ### From Source
@@ -95,13 +94,6 @@ git clone https://github.com/Altagen/Ora
 cd Ora
 cargo build --release
 sudo cp target/release/ora /usr/local/bin/
-```
-
-### With GPG Support
-
-```bash
-# Install libclang first (Arch: clang, Ubuntu: libclang-dev, macOS: llvm)
-cargo build --release --features gpg
 ```
 
 ---
@@ -186,7 +178,7 @@ ora/
 │   ├── commands/           # CLI subcommands
 │   ├── registry/           # Registry management
 │   ├── package/            # Package installation
-│   └── security/           # Checksum & GPG verification
+│   └── security/           # Checksum verification (GPG: not implemented)
 ├── docs/
 │   ├── GETTING_STARTED.md
 │   ├── CREATING_REPO_FILES.md
@@ -209,6 +201,15 @@ cargo test
 
 # Lint
 cargo clippy --all-targets --all-features -- -D warnings
+```
+
+Before a pull request, run the gate — fmt, clippy, every test (including a local
+install/update suite against a `file://` registry and a 127.0.0.1 server), `cargo audit`,
+a release build and the e2e suites. It uses the host's cargo, or podman/docker when
+there is none:
+
+```bash
+bash scripts/gate.sh
 ```
 
 ---
