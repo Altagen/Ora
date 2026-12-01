@@ -22,7 +22,7 @@ Ora is a package manager for installing and managing pre-compiled binaries from 
 
 - **Multi-source support** — GitHub Releases, GitLab, custom APIs, webpage scraping, direct URLs
 - **Dual registry modes** — Git-based collections or direct HTTPS endpoints
-- **Security-focused** — Checksum verification, GPG signatures, SSRF prevention, zip bomb protection
+- **Security-focused** — Checksum verification, SSRF prevention, zip bomb protection (GPG signatures are [not implemented yet](docs/contributing/roadmap.md))
 - **Zero root required** — Installs to `~/.local` by default
 - **Cross-platform** — Automatic OS/architecture detection
 - **Flexible** — Webpage scraping for software without APIs
@@ -36,7 +36,7 @@ Ora is a package manager for installing and managing pre-compiled binaries from 
 - **Async Runtime**: tokio
 - **HTTP Client**: reqwest
 - **Git**: git2
-- **GPG**: sequoia-openpgp (optional feature)
+- **GPG**: sequoia-openpgp (optional feature; verification is not implemented yet)
 - **Checksums**: sha2
 - **Build System**: Task (go-task)
 
@@ -98,6 +98,11 @@ sudo cp target/release/ora /usr/local/bin/
 ```
 
 ### With GPG Support
+
+GPG signature verification is **not implemented yet** — see the
+[roadmap](docs/contributing/roadmap.md). The `gpg` feature only compiles the library it
+will use; a package that declares `[security.gpg]` fails to install rather than being
+installed unverified.
 
 ```bash
 # Install libclang first (Arch: clang, Ubuntu: libclang-dev, macOS: llvm)
@@ -186,7 +191,7 @@ ora/
 │   ├── commands/           # CLI subcommands
 │   ├── registry/           # Registry management
 │   ├── package/            # Package installation
-│   └── security/           # Checksum & GPG verification
+│   └── security/           # Checksum verification (GPG: not implemented)
 ├── docs/
 │   ├── GETTING_STARTED.md
 │   ├── CREATING_REPO_FILES.md
