@@ -18,7 +18,7 @@ console = "0.16"
 indicatif = "0.18"
 dialoguer = "0.12"
 tokio = { version = "1.49", features = ["full"] }
-reqwest = { version = "0.12", features = ["rustls-tls", "json", "stream"] }
+reqwest = { version = "0.13", features = ["json", "stream"] }
 rustls = "0.23"
 rustls-native-certs = "0.8"
 serde = { version = "1.0", features = ["derive"] }
