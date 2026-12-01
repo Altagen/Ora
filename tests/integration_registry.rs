@@ -413,3 +413,30 @@ fn test_registry_add_with_branch() {
         "Config should contain branch = \"master\""
     );
 }
+
+// 'ora search' reads the directory a registry keeps its .repo files in. It read a
+// hard-coded `packages/` while every registry uses `ora-registry/`, so it never found
+// anything a sync had just fetched.
+#[test]
+fn test_search_finds_a_package_in_a_synced_registry() {
+    let env = TestEnvironment::new().unwrap();
+    let registry = MockRegistry::new().unwrap();
+    let ora = |args: &[&str]| {
+        let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("ora"));
+        cmd.env("ORA_CONFIG_DIR", env.config_dir())
+            .env("ORA_CACHE_DIR", env.cache_dir())
+            .env("ORA_DATA_DIR", env.data_dir())
+            .args(args);
+        cmd
+    };
+    ora(&["registry", "add", "test-registry", registry.url().as_str()])
+        .assert()
+        .success();
+    ora(&["registry", "sync"]).assert().success();
+
+    ora(&["search", "ripgrep"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("test-registry"))
+        .stdout(predicate::str::contains("  - ripgrep"));
+}

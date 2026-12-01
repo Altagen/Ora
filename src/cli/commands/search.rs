@@ -21,7 +21,13 @@ pub async fn execute(args: SearchArgs) -> Result<()> {
             continue;
         }
 
-        match RegistryIndex::search_packages(&registry.name, &args.query).await {
+        match RegistryIndex::search_packages(
+            &registry.name,
+            registry.get_registry_dir(),
+            &args.query,
+        )
+        .await
+        {
             Ok(packages) => {
                 if !packages.is_empty() {
                     found_any = true;
