@@ -3,9 +3,6 @@
 # and cannot drift from the pin; the base only has to be recent enough to carry rustup.
 FROM docker.io/library/rust:1-trixie
 
-# nettle and clang are what `--all-features` (sequoia-openpgp) needs to build; pkg-config
-# finds them. cargo-audit is the gate's dependency audit.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends nettle-dev clang libclang-dev pkg-config \
- && rm -rf /var/lib/apt/lists/*
+# cargo-audit is the gate's dependency audit. Nothing else is needed: git2 vendors
+# libgit2 and OpenSSL, and builds them with the compiler the image already has.
 RUN cargo install --locked cargo-audit
