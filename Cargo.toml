@@ -30,7 +30,7 @@ zip = "9"
 xz2 = "0.1"
 sha2 = "0.10"
 sequoia-openpgp = { version = "2", optional = true }
-git2 = { version = "0.20", features = ["vendored-openssl", "vendored-libgit2"] }
+git2 = { version = "0.21", features = ["https", "ssh", "vendored-openssl", "vendored-libgit2"] }
 glob = "0.3"
 urlencoding = "2.1"
 tempfile = "3.26"
