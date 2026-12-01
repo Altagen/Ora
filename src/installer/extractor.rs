@@ -393,6 +393,60 @@ mod tests {
     use super::*;
     use std::fs;
 
+    /// A zip written with the same crate that reads it, so the test follows the
+    /// crate's own format across major versions.
+    fn write_zip(path: &Path, entries: &[(&str, &[u8], u32)]) {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let mut zip = zip::ZipWriter::new(File::create(path).expect("create zip"));
+        for (name, body, mode) in entries {
+            zip.start_file(*name, SimpleFileOptions::default().unix_permissions(*mode))
+                .expect("start entry");
+            zip.write_all(body).expect("write entry");
+        }
+        zip.finish().expect("finish zip");
+    }
+
+    #[test]
+    fn test_zip_extracts_content_and_executable_bit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("pkg.zip");
+        write_zip(
+            &archive,
+            &[
+                ("bin/tool", b"#!/bin/sh\necho hi\n", 0o755),
+                ("README", b"doc", 0o644),
+            ],
+        );
+        let dest = dir.path().join("out");
+        Extractor::extract(&archive, &dest).expect("extract");
+
+        assert_eq!(
+            fs::read(dest.join("bin/tool")).unwrap(),
+            b"#!/bin/sh\necho hi\n"
+        );
+        assert_eq!(fs::read(dest.join("README")).unwrap(), b"doc");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &str| fs::metadata(dest.join(p)).unwrap().permissions().mode() & 0o7777;
+            assert_eq!(mode("bin/tool"), 0o755);
+            // The SUID mask is not tested here: ZipWriter strips those bits itself, so
+            // this writer cannot produce the archive that would exercise it.
+            assert_eq!(mode("README"), 0o644);
+        }
+    }
+
+    #[test]
+    fn test_zip_entry_escaping_the_destination_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("evil.zip");
+        write_zip(&archive, &[("../escaped", b"x", 0o644)]);
+        let dest = dir.path().join("out");
+        assert!(Extractor::extract(&archive, &dest).is_err());
+        assert!(!dir.path().join("escaped").exists());
+    }
+
     #[test]
     fn test_path_traversal_detection() {
         // Create a temporary directory for testing
