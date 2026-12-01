@@ -15,9 +15,11 @@ tasks:
       - cargo build
 
   test:
-    desc: Run all tests
+    desc: Run all tests — unit and integration, which CI runs
     cmds:
-      - cargo test --lib --all-features
+      # `--lib` stood here, so CI never ran tests/*.rs: the registry, search and local
+      # install/update suites only ever ran on a developer's machine.
+      - cargo test --all-features
 
   test-verbose:
     desc: Run tests with output
