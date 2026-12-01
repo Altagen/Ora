@@ -62,7 +62,7 @@ post_install = "script..."     # Optional: Post-install script
 
 [security]
 allow_insecure = false         # Optional: Defaults to false
-[security.gpg]                 # Optional: GPG signature verification
+[security.gpg]                 # Not implemented yet: a package declaring it fails to install
 signature_url = "..."
 
 [metadata]                     # Optional: Package metadata
@@ -221,7 +221,8 @@ url = "https://..."
 hash = "abc123..."
 
 [security.gpg]
-# Optional: GPG signature verification
+# NOT IMPLEMENTED YET (see docs/contributing/roadmap.md). Declaring this section makes
+# the install fail instead of skipping the check, so leave it out for now.
 signature_url = "https://.../package.tar.gz.asc"
 key_url = "https://.../public.key"
 # or
