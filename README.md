@@ -36,7 +36,6 @@ Ora is a package manager for installing and managing pre-compiled binaries from 
 - **Async Runtime**: tokio
 - **HTTP Client**: reqwest
 - **Git**: git2
-- **GPG**: sequoia-openpgp (optional feature; verification is not implemented yet)
 - **Checksums**: sha2
 - **Build System**: Task (go-task)
 
@@ -95,18 +94,6 @@ git clone https://github.com/Altagen/Ora
 cd Ora
 cargo build --release
 sudo cp target/release/ora /usr/local/bin/
-```
-
-### With GPG Support
-
-GPG signature verification is **not implemented yet** — see the
-[roadmap](docs/contributing/roadmap.md). The `gpg` feature only compiles the library it
-will use; a package that declares `[security.gpg]` fails to install rather than being
-installed unverified.
-
-```bash
-# Install libclang first (Arch: clang, Ubuntu: libclang-dev, macOS: llvm)
-cargo build --release --features gpg
 ```
 
 ---
