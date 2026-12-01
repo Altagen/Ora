@@ -29,7 +29,8 @@ jobs:
           sudo apt-get install -y nettle-dev
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Install cargo-audit
         run: cargo install cargo-audit
@@ -52,7 +53,8 @@ jobs:
           sudo apt-get install -y nettle-dev
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -81,7 +83,8 @@ jobs:
           sudo apt-get install -y nettle-dev
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2

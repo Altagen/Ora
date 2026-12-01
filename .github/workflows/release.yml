@@ -123,7 +123,8 @@ jobs:
         run: brew install nettle
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Install Task
         uses: arduino/setup-task@v2
@@ -227,7 +228,8 @@ jobs:
           sudo apt-get install -y nettle-dev
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        # The version and components are rust-toolchain.toml's; rustup reads it.
+        run: rustup toolchain install
 
       - name: Install Task
         uses: arduino/setup-task@v2
