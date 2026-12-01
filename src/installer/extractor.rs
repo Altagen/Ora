@@ -313,8 +313,13 @@ impl Extractor {
             let file = archive.by_index(i).context("Failed to read zip entry")?;
 
             // Get the file name and validate it
-            let file_name = file.name();
-            let entry_path = Path::new(file_name);
+            // zip 9 refuses a name it cannot decode instead of handing back a lossy one,
+            // and an entry whose name cannot be read cannot be placed safely either.
+            let file_name = file
+                .name()
+                .context("Zip entry has an unreadable name")?
+                .into_owned();
+            let entry_path = Path::new(&file_name);
 
             // Validate the path doesn't escape
             let safe_path = Self::validate_extraction_path(dest_dir, entry_path)?;
