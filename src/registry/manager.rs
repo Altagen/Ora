@@ -353,7 +353,7 @@ impl RegistryManager {
 
                 // Check remote URL
                 if let Ok(remote) = repo.find_remote("origin") {
-                    if let Some(url) = remote.url() {
+                    if let Ok(url) = remote.url() {
                         println!("  Remote: {}", url);
 
                         // Verify it matches the configured URL
