@@ -3,6 +3,8 @@ use reqwest::{Client, Response};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::time::Duration;
 
+use crate::config::security_config::NetworkSecurityConfig;
+
 pub struct HttpClient {
     client: Client,
 }
@@ -20,9 +22,20 @@ impl HttpClient {
         Ok(Self { client })
     }
 
-    /// Validates URL for security before making requests
+    /// Validates URL for security before making requests, under the security config's
+    /// network policy.
     fn validate_url(url: &str) -> Result<url::Url> {
-        // Parse the URL
+        let config = crate::config::SecurityConfig::load().unwrap_or_default();
+        Self::validate_url_with(url, &config.network)
+    }
+
+    /// The checks themselves, against an explicit policy.
+    ///
+    /// Each address class answers to its own setting. Loopback used to be refused here
+    /// whatever `block_localhost` said, and again as a "private" range, so the setting
+    /// changed nothing — and a test could not serve a package from 127.0.0.1. The
+    /// defaults still block all four classes.
+    fn validate_url_with(url: &str, net: &NetworkSecurityConfig) -> Result<url::Url> {
         let parsed = url::Url::parse(url).context(format!("Invalid URL: {}", url))?;
 
         // Only allow HTTP and HTTPS schemes
@@ -36,42 +49,45 @@ impl HttpClient {
             }
         }
 
-        // Check for localhost and private IP addresses (SSRF protection)
-        if let Some(host) = parsed.host_str() {
-            // Block localhost
-            if host == "localhost" || host == "127.0.0.1" || host == "::1" {
-                anyhow::bail!("Access to localhost is not allowed for security reasons");
-            }
+        let host = match parsed.host() {
+            Some(host) => host,
+            None => anyhow::bail!("URL must have a valid host"),
+        };
+        let ip: Option<IpAddr> = match host {
+            url::Host::Ipv4(v4) => Some(IpAddr::V4(v4)),
+            url::Host::Ipv6(v6) => Some(IpAddr::V6(v6)),
+            url::Host::Domain(_) => None,
+        };
+        let is_localhost_name =
+            matches!(host, url::Host::Domain(d) if d.eq_ignore_ascii_case("localhost"));
 
-            // Try to parse as IP address and check if private
-            if let Ok(ip) = host.parse::<IpAddr>() {
-                if Self::is_private_ip(&ip) {
-                    anyhow::bail!(
-                        "Access to private IP addresses is not allowed for security reasons: {}",
-                        ip
-                    );
-                }
-            }
-
-            // Check for link-local addresses
-            if host.starts_with("169.254.") || host.starts_with("fe80:") {
-                anyhow::bail!("Access to link-local addresses is not allowed for security reasons");
-            }
-
-            // Check for AWS metadata endpoint (common SSRF target)
-            if host == "169.254.169.254" {
+        if net.block_localhost && (is_localhost_name || ip.is_some_and(|ip| ip.is_loopback())) {
+            anyhow::bail!("Access to localhost is not allowed for security reasons");
+        }
+        if let Some(ip) = ip {
+            if net.block_metadata_endpoints
+                && matches!(ip, IpAddr::V4(v4) if v4.octets() == [169, 254, 169, 254])
+            {
                 anyhow::bail!(
                     "Access to cloud metadata endpoints is not allowed for security reasons"
                 );
             }
-        } else {
-            anyhow::bail!("URL must have a valid host");
+            if net.block_link_local && Self::is_link_local_ip(&ip) {
+                anyhow::bail!("Access to link-local addresses is not allowed for security reasons");
+            }
+            if net.block_private_ips && Self::is_private_ip(&ip) {
+                anyhow::bail!(
+                    "Access to private IP addresses is not allowed for security reasons: {}",
+                    ip
+                );
+            }
         }
 
         Ok(parsed)
     }
 
-    /// Checks if an IP address is in a private range
+    /// Checks if an IP address is in a private range. Loopback is not one: it has its
+    /// own setting, `block_localhost`.
     fn is_private_ip(ip: &IpAddr) -> bool {
         match ip {
             IpAddr::V4(ipv4) => {
@@ -81,18 +97,10 @@ impl HttpClient {
                     || (ipv4.octets()[0] == 172 && (ipv4.octets()[1] >= 16 && ipv4.octets()[1] <= 31))
                     // 192.168.0.0/16
                     || (ipv4.octets()[0] == 192 && ipv4.octets()[1] == 168)
-                    // 127.0.0.0/8 (loopback)
-                    || ipv4.octets()[0] == 127
             }
             IpAddr::V6(ipv6) => {
-                // Check for private IPv6 ranges
-                let segments = ipv6.segments();
                 // fc00::/7 (Unique Local Addresses)
-                (segments[0] & 0xfe00) == 0xfc00
-                    // fe80::/10 (Link-Local)
-                    || (segments[0] & 0xffc0) == 0xfe80
-                    // ::1 (loopback)
-                    || ipv6.is_loopback()
+                (ipv6.segments()[0] & 0xfe00) == 0xfc00
             }
         }
     }
@@ -359,7 +367,8 @@ mod tests {
         assert!(HttpClient::is_private_ip(
             &"172.16.0.1".parse().expect("valid IP")
         ));
-        assert!(HttpClient::is_private_ip(
+        // Loopback is its own class, under block_localhost.
+        assert!(!HttpClient::is_private_ip(
             &"127.0.0.1".parse().expect("valid IP")
         ));
 
@@ -370,5 +379,49 @@ mod tests {
         assert!(!HttpClient::is_private_ip(
             &"1.1.1.1".parse().expect("valid IP")
         ));
+    }
+
+    #[test]
+    fn test_each_address_class_follows_its_own_setting() {
+        let defaults = NetworkSecurityConfig::default();
+        for url in [
+            "http://127.0.0.1:8080/x",
+            "http://localhost/x",
+            "http://[::1]/x",
+        ] {
+            assert!(
+                HttpClient::validate_url_with(url, &defaults).is_err(),
+                "{url}"
+            );
+        }
+
+        let open_loopback = NetworkSecurityConfig {
+            block_localhost: false,
+            ..NetworkSecurityConfig::default()
+        };
+        for url in [
+            "http://127.0.0.1:8080/x",
+            "http://localhost/x",
+            "http://[::1]/x",
+        ] {
+            assert!(
+                HttpClient::validate_url_with(url, &open_loopback).is_ok(),
+                "{url}"
+            );
+        }
+        // Opening loopback opens nothing else.
+        for url in [
+            "http://10.0.0.1/x",
+            "http://192.168.1.1/x",
+            "http://169.254.169.254/latest",
+            "http://169.254.1.1/x",
+            "http://[fc00::1]/x",
+            "http://[fe80::1]/x",
+        ] {
+            assert!(
+                HttpClient::validate_url_with(url, &open_loopback).is_err(),
+                "{url}"
+            );
+        }
     }
 }
