@@ -128,7 +128,7 @@ impl WebpageScrapingProvider {
         log::debug!(
             "Received HTML: {} bytes, first 200 chars: {}",
             html.len(),
-            &html.chars().take(200).collect::<String>()
+            html.chars().take(200).collect::<String>()
         );
 
         // Extract URLs using regex
