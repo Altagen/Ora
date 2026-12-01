@@ -1,5 +1,5 @@
 name = "rite"
-description = "A modern, minimal SSH/SFTP connection manager built with Tauri and React"
+description = "RITE — a terminal workspace for local shells and SSH, as a desktop client or a self-hosted server"
 repo_version = 1
 homepage = "https://github.com/Altagen/Rite"
 
@@ -25,11 +25,12 @@ binaries = ["rite"]
 allow_insecure = false
 
 [security.checksum]
-url = "https://github.com/Altagen/Rite/releases/download/{version}/rite-{version}-{os}-{arch}.tar.gz.sha256"
+# One file for the four archives, as `sha256  filename` lines.
+url = "https://github.com/Altagen/Rite/releases/download/{version}/rite-{version}-checksums.txt"
 algorithm = "sha256"
-format = "single-hash"
+format = "multi-hash"
 
 [metadata]
-license = "MIT"
+license = "MIT OR Apache-2.0"
 authors = ["Altagen"]
-tags = ["ssh", "sftp", "gui", "connection-manager", "tauri"]
+tags = ["ssh", "terminal", "gui", "connection-manager"]
