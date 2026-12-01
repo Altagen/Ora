@@ -81,11 +81,11 @@ Download the pre-compiled binary for your platform from the [Releases page](http
 ```bash
 # Linux x86_64
 curl -fsSL https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-linux-amd64.tar.gz | tar xz
-sudo install -m 755 ora-<version>-linux-amd64 /usr/local/bin/ora
+sudo install -m 755 ora /usr/local/bin/ora
 
 # macOS (Apple Silicon)
 curl -fsSL https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-macos-arm64.tar.gz | tar xz
-sudo install -m 755 ora-<version>-macos-arm64 /usr/local/bin/ora
+sudo install -m 755 ora /usr/local/bin/ora
 ```
 
 ### From Source
