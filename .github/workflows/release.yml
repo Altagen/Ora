@@ -34,6 +34,17 @@ jobs:
             exit 1
           fi
 
+      # 0.2.7 was tagged with Cargo.toml still at 0.2.6, and the release went out as
+      # "0.2.7" carrying ora-0.2.6-* archives: the version is read from Cargo.toml for
+      # the file names and from the tag for the release, and nothing compared them.
+      - name: Check the tag matches Cargo.toml
+        run: |
+          CARGO_VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          if [ "$CARGO_VERSION" != "${{ github.ref_name }}" ]; then
+            echo "::error::Tag ${{ github.ref_name }} but Cargo.toml says $CARGO_VERSION"
+            exit 1
+          fi
+
   # Create draft release with changelog
   create-release:
     name: 📋 Create Release
