@@ -115,6 +115,16 @@ pub fn validate_repo_size(size_bytes: u64) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// The transports a registry URL can name have to be compiled into libgit2.
+    /// git2 0.21 turned both off by default: everything still built and passed, and
+    /// every `https://` registry would have failed to clone.
+    #[test]
+    fn libgit2_is_built_with_https_and_ssh() {
+        let version = git2::Version::get();
+        assert!(version.https(), "libgit2 built without HTTPS");
+        assert!(version.ssh(), "libgit2 built without SSH");
+    }
+
     #[test]
     fn test_https_url_allowed() {
         let result = validate_git_url("https://github.com/user/repo.git");
