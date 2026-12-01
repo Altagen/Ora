@@ -101,11 +101,11 @@ jobs:
             task: build-linux-arm64
             platform: linux-arm64
             target: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: macos-26-intel
             task: build-macos-amd64
             platform: macos-amd64
             target: ""
-          - os: macos-latest
+          - os: macos-26-intel
             task: build-macos-arm64
             platform: macos-arm64
             target: ""

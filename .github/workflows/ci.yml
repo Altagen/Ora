@@ -41,7 +41,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Not macos-latest: that is the arm64 pool GitHub annotates as capacity-constrained,
+        # and on 2026-12-01 its job was never given a machine, twice, and was cancelled
+        # after 15 minutes with no step run. The Intel pool answers, and both macOS
+        # archives are cross-compiled from one SDK anyway (Rite moved the same way).
+        os: [ubuntu-latest, macos-26-intel]
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -124,9 +128,9 @@ jobs:
             task: build-linux-amd64
           - os: ubuntu-latest
             task: build-linux-arm64
-          - os: macos-latest
+          - os: macos-26-intel
             task: build-macos-amd64
-          - os: macos-latest
+          - os: macos-26-intel
             task: build-macos-arm64
 
     steps:
