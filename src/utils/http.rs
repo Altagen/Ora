@@ -7,21 +7,35 @@ use crate::config::security_config::NetworkSecurityConfig;
 
 pub struct HttpClient {
     client: Client,
+    /// The network policy every request — and every redirect hop — is held to.
+    net: NetworkSecurityConfig,
 }
 
 impl HttpClient {
     pub fn new() -> Result<Self> {
+        let config = crate::config::SecurityConfig::load().unwrap_or_default();
+        Self::with_policy(config.network)
+    }
+
+    /// A client held to an explicit policy, rather than the one in security.toml.
+    pub fn with_policy(net: NetworkSecurityConfig) -> Result<Self> {
         let client = Client::builder()
             .timeout(Duration::from_secs(300))
             // Use curl-like user agent for better compatibility with websites
             // that serve different content based on user agent
             .user_agent("curl/8.0.0")
+            // reqwest would follow up to ten redirects on its own, and only the first URL
+            // had been checked: a public URL could send the request to 127.0.0.1 or a
+            // private address. `get` follows them itself, one hop at a time, each one
+            // through the same checks as the first.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .context("Failed to create HTTP client")?;
 
-        Ok(Self { client })
+        Ok(Self { client, net })
     }
 
+    #[cfg(test)]
     /// Validates URL for security before making requests, under the security config's
     /// network policy.
     fn validate_url(url: &str) -> Result<url::Url> {
@@ -115,12 +129,9 @@ impl HttpClient {
     ///
     /// This function re-resolves DNS just before making the request and validates
     /// that all resolved IPs are safe.
-    fn validate_dns_resolution(url: &url::Url) -> Result<()> {
-        // Load security config
-        let config = crate::config::SecurityConfig::load().unwrap_or_default();
-
+    fn validate_dns_resolution(url: &url::Url, net: &NetworkSecurityConfig) -> Result<()> {
         // Check if DNS validation is enabled
-        if !config.network.validate_dns_resolution {
+        if !net.validate_dns_resolution {
             log::warn!("DNS validation is disabled - vulnerable to DNS rebinding attacks");
             return Ok(());
         }
@@ -130,10 +141,10 @@ impl HttpClient {
 
         // If host is already an IP address, validate it directly
         if let Ok(ip) = host.parse::<IpAddr>() {
-            if config.network.block_localhost && ip.is_loopback() {
+            if net.block_localhost && ip.is_loopback() {
                 anyhow::bail!("Access to localhost IP is blocked: {}", ip);
             }
-            if config.network.block_private_ips && Self::is_private_ip(&ip) {
+            if net.block_private_ips && Self::is_private_ip(&ip) {
                 anyhow::bail!("Access to private IP is blocked: {}", ip);
             }
             return Ok(());
@@ -160,7 +171,7 @@ impl HttpClient {
         // Validate each resolved IP
         for ip in resolved_ips {
             // Check for localhost
-            if config.network.block_localhost && ip.is_loopback() {
+            if net.block_localhost && ip.is_loopback() {
                 log::error!("❌ DNS rebinding attack detected!");
                 log::error!("Hostname '{}' resolved to localhost IP: {}", host, ip);
                 anyhow::bail!(
@@ -171,7 +182,7 @@ impl HttpClient {
             }
 
             // Check for private IPs
-            if config.network.block_private_ips && Self::is_private_ip(&ip) {
+            if net.block_private_ips && Self::is_private_ip(&ip) {
                 log::error!("❌ DNS rebinding attack detected!");
                 log::error!("Hostname '{}' resolved to private IP: {}", host, ip);
                 anyhow::bail!(
@@ -182,7 +193,7 @@ impl HttpClient {
             }
 
             // Check for link-local addresses
-            if config.network.block_link_local && Self::is_link_local_ip(&ip) {
+            if net.block_link_local && Self::is_link_local_ip(&ip) {
                 log::error!("❌ DNS rebinding attack detected!");
                 log::error!("Hostname '{}' resolved to link-local IP: {}", host, ip);
                 anyhow::bail!(
@@ -193,7 +204,7 @@ impl HttpClient {
             }
 
             // Check for cloud metadata endpoints
-            if config.network.block_metadata_endpoints
+            if net.block_metadata_endpoints
                 && matches!(ip, IpAddr::V4(ipv4) if ipv4.octets() == [169, 254, 169, 254])
             {
                 log::error!("❌ SSRF attack attempt detected!");
@@ -228,61 +239,125 @@ impl HttpClient {
         }
     }
 
+    /// GET `url`, following redirects one hop at a time.
+    ///
+    /// Every hop's target goes through `validate_url_with` and the DNS check before it is
+    /// requested, so a redirect cannot reach an address the first URL could not.
+    /// `allow_redirects = false` refuses the first redirect; `max_redirects` caps the
+    /// chain.
     pub async fn get(&self, url: &str) -> Result<Response> {
-        // Validate URL before request
-        let parsed_url = Self::validate_url(url)?;
+        let mut current = Self::validate_url_with(url, &self.net)?;
+        let mut hops = 0usize;
+        loop {
+            // SECURITY: DNS rebinding protection, re-validated just before each request
+            Self::validate_dns_resolution(&current, &self.net)?;
 
-        // SECURITY: DNS rebinding protection
-        // Re-validate DNS resolution just before making the request
-        Self::validate_dns_resolution(&parsed_url)?;
+            let response = self
+                .client
+                .get(current.clone())
+                .send()
+                .await
+                .context(format!("Failed to GET {}", current))?;
 
-        self.client
-            .get(url)
-            .send()
-            .await
-            .context(format!("Failed to GET {}", url))
+            let status = response.status().as_u16();
+            if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+                return Ok(response);
+            }
+
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .context(format!(
+                    "{} answered {} without a usable Location header",
+                    current, status
+                ))?;
+            let next = current.join(location).context(format!(
+                "Invalid redirect target from {}: {}",
+                current, location
+            ))?;
+
+            if !self.net.allow_redirects {
+                anyhow::bail!(
+                    "{} redirects to {}, and redirects are refused \
+                     (network.allow_redirects = false in security.toml)",
+                    current,
+                    next
+                );
+            }
+            hops += 1;
+            if hops > self.net.max_redirects {
+                anyhow::bail!(
+                    "{} redirected more than {} times (network.max_redirects in security.toml)",
+                    url,
+                    self.net.max_redirects
+                );
+            }
+            log::debug!("Redirect {}: {} -> {}", hops, current, next);
+            current = Self::validate_url_with(next.as_str(), &self.net)
+                .context(format!("Refused the redirect from {}", current))?;
+        }
     }
 
+    /// Download `url` to `dest`, refusing more than `network.max_download_size` bytes.
+    ///
+    /// The body is counted as it arrives: a `Content-Length` can be absent or wrong, and
+    /// reading the whole body into memory first put no bound on it at all. A refused or
+    /// failed download leaves no partial file behind.
     pub async fn download_file(&self, url: &str, dest: &std::path::Path) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
         log::debug!("Downloading {} to {:?}", url, dest);
 
-        // Validate URL before download
-        Self::validate_url(url)?;
-
-        let response = self.get(url).await?;
-
+        let mut response = self.get(url).await?;
         if !response.status().is_success() {
             anyhow::bail!("HTTP error: {}", response.status());
         }
 
-        // Check content length if available
-        if let Some(content_length) = response.content_length() {
-            use crate::config::security_limits::MAX_DOWNLOAD_SIZE;
-            if content_length > MAX_DOWNLOAD_SIZE {
-                anyhow::bail!(
-                    "Download size ({} bytes) exceeds maximum allowed size ({} bytes)",
-                    content_length,
-                    MAX_DOWNLOAD_SIZE
-                );
+        let limit = self.net.max_download_size;
+        let too_big = |size: u64| {
+            anyhow::anyhow!(
+                "Download size ({} bytes) exceeds the maximum allowed ({} bytes, \
+                 network.max_download_size in security.toml)",
+                size,
+                limit
+            )
+        };
+        if let Some(length) = response.content_length() {
+            if length > limit {
+                return Err(too_big(length));
             }
         }
 
-        let bytes = response
-            .bytes()
-            .await
-            .context("Failed to read response bytes")?;
+        let result: Result<()> = async {
+            let mut file = tokio::fs::File::create(dest)
+                .await
+                .context("Failed to create download file")?;
+            let mut total: u64 = 0;
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .context("Failed to read response body")?
+            {
+                total += chunk.len() as u64;
+                if total > limit {
+                    return Err(too_big(total));
+                }
+                file.write_all(&chunk)
+                    .await
+                    .context("Failed to write file")?;
+            }
+            file.flush().await.context("Failed to write file")?;
+            Ok(())
+        }
+        .await;
 
-        tokio::fs::write(dest, &bytes)
-            .await
-            .context("Failed to write file")?;
-
-        Ok(())
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(dest).await;
+        }
+        result
     }
 
     pub async fn get_text(&self, url: &str) -> Result<String> {
-        // Validate URL
-        Self::validate_url(url)?;
-
         let response = self.get(url).await?;
 
         if !response.status().is_success() {
@@ -296,9 +371,6 @@ impl HttpClient {
     }
 
     pub async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T> {
-        // Validate URL
-        Self::validate_url(url)?;
-
         let response = self.get(url).await?;
 
         if !response.status().is_success() {
@@ -423,5 +495,175 @@ mod tests {
                 "{url}"
             );
         }
+    }
+
+    /// The policy these tests serve under: everything the default blocks stays blocked,
+    /// except loopback, where the mock server listens.
+    fn loopback_policy() -> NetworkSecurityConfig {
+        NetworkSecurityConfig {
+            block_localhost: false,
+            ..NetworkSecurityConfig::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn test_a_redirect_is_followed_to_its_target() {
+        let mut server = mockito::Server::new_async().await;
+        let _a = server
+            .mock("GET", "/a")
+            .with_status(302)
+            .with_header("location", "/final")
+            .create_async()
+            .await;
+        let _f = server
+            .mock("GET", "/final")
+            .with_body("ok")
+            .create_async()
+            .await;
+
+        let client = HttpClient::with_policy(loopback_policy()).unwrap();
+        let body = client
+            .get_text(&format!("{}/a", server.url()))
+            .await
+            .unwrap();
+        assert_eq!(body, "ok");
+    }
+
+    #[tokio::test]
+    async fn test_a_redirect_into_a_blocked_address_is_refused() {
+        let mut server = mockito::Server::new_async().await;
+        let client = HttpClient::with_policy(loopback_policy()).unwrap();
+        for target in [
+            "http://10.0.0.1/x",
+            "http://192.168.1.1/x",
+            "http://169.254.169.254/latest/meta-data/",
+            "file:///etc/passwd",
+        ] {
+            let _m = server
+                .mock("GET", "/hop")
+                .with_status(302)
+                .with_header("location", target)
+                .create_async()
+                .await;
+            let err = client
+                .get(&format!("{}/hop", server.url()))
+                .await
+                .expect_err(target);
+            assert!(
+                format!("{err:#}").contains("Refused the redirect"),
+                "{target}: {err:#}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_redirects_refused_when_allow_redirects_is_false() {
+        let mut server = mockito::Server::new_async().await;
+        let _a = server
+            .mock("GET", "/a")
+            .with_status(301)
+            .with_header("location", "/b")
+            .create_async()
+            .await;
+        let _b = server
+            .mock("GET", "/b")
+            .with_body("never")
+            .create_async()
+            .await;
+        let client = HttpClient::with_policy(NetworkSecurityConfig {
+            allow_redirects: false,
+            ..loopback_policy()
+        })
+        .unwrap();
+        let err = client
+            .get(&format!("{}/a", server.url()))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("allow_redirects"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn test_max_redirects_caps_the_chain() {
+        let mut server = mockito::Server::new_async().await;
+        let mut mocks = Vec::new();
+        for (from, to) in [("/r1", "/r2"), ("/r2", "/r3"), ("/r3", "/end")] {
+            mocks.push(
+                server
+                    .mock("GET", from)
+                    .with_status(307)
+                    .with_header("location", to)
+                    .create_async()
+                    .await,
+            );
+        }
+        mocks.push(
+            server
+                .mock("GET", "/end")
+                .with_body("end")
+                .create_async()
+                .await,
+        );
+        let url = format!("{}/r1", server.url());
+
+        let three = HttpClient::with_policy(NetworkSecurityConfig {
+            max_redirects: 3,
+            ..loopback_policy()
+        })
+        .unwrap();
+        assert_eq!(three.get_text(&url).await.unwrap(), "end");
+
+        let two = HttpClient::with_policy(NetworkSecurityConfig {
+            max_redirects: 2,
+            ..loopback_policy()
+        })
+        .unwrap();
+        let err = two.get(&url).await.unwrap_err();
+        assert!(err.to_string().contains("max_redirects"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn test_max_download_size_applies_with_and_without_content_length() {
+        let mut server = mockito::Server::new_async().await;
+        let _sized = server
+            .mock("GET", "/sized")
+            .with_body(vec![b'x'; 64])
+            .create_async()
+            .await;
+        // Chunked: no Content-Length, so only counting the body can catch it.
+        let _chunked = server
+            .mock("GET", "/chunked")
+            .with_chunked_body(|w| w.write_all(&[b'y'; 64]))
+            .create_async()
+            .await;
+        let _small = server
+            .mock("GET", "/small")
+            .with_body(vec![b'z'; 8])
+            .create_async()
+            .await;
+
+        let client = HttpClient::with_policy(NetworkSecurityConfig {
+            max_download_size: 16,
+            ..loopback_policy()
+        })
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        for path in ["/sized", "/chunked"] {
+            let dest = dir.path().join(path.trim_start_matches('/'));
+            let err = client
+                .download_file(&format!("{}{path}", server.url()), &dest)
+                .await
+                .expect_err(path);
+            assert!(
+                err.to_string().contains("max_download_size"),
+                "{path}: {err}"
+            );
+            assert!(!dest.exists(), "{path}: no partial file is left behind");
+        }
+        let dest = dir.path().join("small");
+        client
+            .download_file(&format!("{}/small", server.url()), &dest)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), vec![b'z'; 8]);
     }
 }

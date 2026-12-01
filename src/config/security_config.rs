@@ -35,7 +35,8 @@ pub struct NetworkSecurityConfig {
     /// Allow only HTTPS URLs for downloads (recommended: true)
     pub https_only: bool,
 
-    /// Follow HTTP redirects (recommended: false for security, true for compatibility)
+    /// Follow HTTP redirects. Each hop's target passes the same address checks as the
+    /// first URL, so following them is safe; GitHub release downloads all redirect.
     pub allow_redirects: bool,
 
     /// Maximum number of redirects to follow (if allowed)
@@ -263,8 +264,8 @@ pub struct ResourceLimitConfig {
 impl Default for NetworkSecurityConfig {
     fn default() -> Self {
         Self {
-            https_only: false,      // Allow HTTP for compatibility, but warn
-            allow_redirects: false, // Secure default: no redirects
+            https_only: false,     // Allow HTTP for compatibility, but warn
+            allow_redirects: true, // every hop is re-validated (HttpClient::get)
             max_redirects: 3,
             block_private_ips: true,
             block_localhost: true,
@@ -490,8 +491,10 @@ impl SecurityConfig {
 # Allow only HTTPS for downloads (set false for HTTP compatibility)
 https_only = false
 
-# Follow HTTP redirects (false = more secure, true = more compatible)
-allow_redirects = false
+# Follow HTTP redirects. Every hop is checked like the first URL (private, loopback,
+# link-local and metadata addresses stay blocked). GitHub release downloads redirect,
+# so false breaks every github-releases package.
+allow_redirects = true
 max_redirects = 3
 
 # SSRF Protection

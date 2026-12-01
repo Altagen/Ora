@@ -173,8 +173,9 @@ Controls all network operations.
 # Force HTTPS only (recommended for production)
 https_only = false  # false for compatibility, true for maximum security
 
-# Follow HTTP redirects
-allow_redirects = false  # false = more secure
+# Follow HTTP redirects. Each hop is checked like the first URL, so a redirect
+# cannot reach a blocked address. GitHub release downloads redirect: false breaks them.
+allow_redirects = true
 
 # Maximum number of redirects
 max_redirects = 3
@@ -198,7 +199,7 @@ validate_dns_resolution = true  # IMPORTANT!
 
 **Use cases**:
 
-- **Secure enterprise**: `https_only = true`, `allow_redirects = false`
+- **Secure enterprise**: `https_only = true`; `allow_redirects = false` only for sources that never redirect (GitHub releases do)
 - **Development environment**: Default values
 - **Restricted network**: Adjust `allowed_schemes`
 
@@ -468,7 +469,7 @@ max_cache_size_bytes = 10737418240  # 10 GB
 ```toml
 [network]
 https_only = true
-allow_redirects = false
+allow_redirects = false  # refuses GitHub release downloads, which redirect
 validate_dns_resolution = true
 
 [network.git]
