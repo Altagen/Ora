@@ -44,16 +44,22 @@ pub async fn compute_checksum(file_path: &Path, algorithm: &ChecksumAlgorithm) -
         ChecksumAlgorithm::Sha256 => {
             let mut hasher = Sha256::new();
             hasher.update(&buffer);
-            format!("{:x}", hasher.finalize())
+            to_hex(&hasher.finalize())
         }
         ChecksumAlgorithm::Sha512 => {
             let mut hasher = Sha512::new();
             hasher.update(&buffer);
-            format!("{:x}", hasher.finalize())
+            to_hex(&hasher.finalize())
         }
     };
 
     Ok(hash)
+}
+
+/// Lowercase hex, the form every checksum file uses. sha2 0.11's output no longer
+/// formats with `{:x}`, so the encoding is spelled out once here.
+fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn parse_checksum_file(content: &str, filename: &str) -> Option<String> {
@@ -95,6 +101,27 @@ pub fn parse_single_hash(content: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn test_compute_checksum_known_answers() {
+        // FIPS 180-2's "abc" vectors: a wrong encoding or a swapped algorithm shows here.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("abc");
+        std::fs::write(&path, b"abc").unwrap();
+        assert_eq!(
+            compute_checksum(&path, &ChecksumAlgorithm::Sha256)
+                .await
+                .unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            compute_checksum(&path, &ChecksumAlgorithm::Sha512)
+                .await
+                .unwrap(),
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
+             2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+        );
+    }
 
     #[test]
     fn test_parse_checksum_file_standard_format() {
