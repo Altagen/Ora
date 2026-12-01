@@ -20,7 +20,7 @@ impl HttpClient {
     /// A client held to an explicit policy, rather than the one in security.toml.
     pub fn with_policy(net: NetworkSecurityConfig) -> Result<Self> {
         let client = Client::builder()
-            .timeout(Duration::from_secs(300))
+            .timeout(Duration::from_secs(net.timeout_seconds))
             // Use curl-like user agent for better compatibility with websites
             // that serve different content based on user agent
             .user_agent("curl/8.0.0")
@@ -52,15 +52,31 @@ impl HttpClient {
     fn validate_url_with(url: &str, net: &NetworkSecurityConfig) -> Result<url::Url> {
         let parsed = url::Url::parse(url).context(format!("Invalid URL: {}", url))?;
 
-        // Only allow HTTP and HTTPS schemes
-        match parsed.scheme() {
-            "http" | "https" => {}
-            scheme => {
-                anyhow::bail!(
-                    "Unsupported URL scheme '{}'. Only HTTP(S) is allowed for security reasons.",
-                    scheme
-                );
-            }
+        // Only allow HTTP and HTTPS schemes, whatever the config lists
+        let scheme = parsed.scheme();
+        if !matches!(scheme, "http" | "https") {
+            anyhow::bail!(
+                "Unsupported URL scheme '{}'. Only HTTP(S) is allowed for security reasons.",
+                scheme
+            );
+        }
+        // …and of those, only what the policy allows. Both settings were shown by
+        // `ora security` and read by nothing; a redirect hop goes through here too, so
+        // `https_only` also refuses a redirect down to plain http.
+        if !net
+            .allowed_schemes
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(scheme))
+        {
+            anyhow::bail!(
+                "'{}://' is not in network.allowed_schemes ({:?}): {}",
+                scheme,
+                net.allowed_schemes,
+                url
+            );
+        }
+        if net.https_only && scheme != "https" {
+            anyhow::bail!("network.https_only refuses a plain http URL: {}", url);
         }
 
         let host = match parsed.host() {
@@ -665,5 +681,51 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), vec![b'z'; 8]);
+    }
+
+    #[test]
+    fn test_https_only_and_allowed_schemes_apply() {
+        let https_only = NetworkSecurityConfig {
+            https_only: true,
+            ..NetworkSecurityConfig::default()
+        };
+        assert!(HttpClient::validate_url_with("http://example.com/x", &https_only).is_err());
+        assert!(HttpClient::validate_url_with("https://example.com/x", &https_only).is_ok());
+
+        let https_listed = NetworkSecurityConfig {
+            allowed_schemes: vec!["https".to_string()],
+            ..NetworkSecurityConfig::default()
+        };
+        assert!(HttpClient::validate_url_with("http://example.com/x", &https_listed).is_err());
+        assert!(HttpClient::validate_url_with("https://example.com/x", &https_listed).is_ok());
+
+        // Listing a scheme Ora does not speak does not open it.
+        let file_listed = NetworkSecurityConfig {
+            allowed_schemes: vec!["https".to_string(), "file".to_string()],
+            ..NetworkSecurityConfig::default()
+        };
+        assert!(HttpClient::validate_url_with("file:///etc/passwd", &file_listed).is_err());
+    }
+
+    #[tokio::test]
+    async fn test_timeout_seconds_applies() {
+        let mut server = mockito::Server::new_async().await;
+        let _slow = server
+            .mock("GET", "/slow")
+            .with_chunked_body(|w| {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                w.write_all(b"late")
+            })
+            .create_async()
+            .await;
+        let client = HttpClient::with_policy(NetworkSecurityConfig {
+            timeout_seconds: 1,
+            ..loopback_policy()
+        })
+        .unwrap();
+        assert!(client
+            .get_text(&format!("{}/slow", server.url()))
+            .await
+            .is_err());
     }
 }
