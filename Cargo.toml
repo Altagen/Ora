@@ -26,7 +26,6 @@ flate2 = "1.1"
 zip = "9"
 xz2 = "0.1"
 sha2 = "0.11"
-sequoia-openpgp = { version = "2", optional = true }
 git2 = { version = "0.21", features = ["https", "ssh", "vendored-openssl", "vendored-libgit2"] }
 glob = "0.3"
 urlencoding = "2.1"
@@ -45,7 +44,6 @@ semver = "1.0"
 
 [features]
 default = []
-gpg = ["sequoia-openpgp"]
 
 [dev-dependencies]
 tempfile = "3.26"
