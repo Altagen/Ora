@@ -21,7 +21,9 @@ Security fixes are released immediately as patch versions with a clear advisory.
 - **0.2.9** — every redirect hop is checked like the first URL (it was followed unchecked,
   so a public URL could reach a private or loopback address); `allow_redirects`,
   `max_redirects`, `max_download_size`, `https_only`, `allowed_schemes` and
-  `timeout_seconds` apply; tests run on Linux arm64, and on macOS arm64 when possible.
+  `timeout_seconds` apply; `trusted_hosts` lets a private artifact server (Nexus,
+  artifact-keeper) through by name, IP or CIDR, without opening the whole private network;
+  tests run on Linux arm64, and on macOS arm64 when possible.
 - **0.2.8** — checksum lines match the file name exactly (`ends_with` vouched for other
   files); update installs before it removes; Ora installs and updates itself; tar keeps
   permission bits; `block_localhost` applies; integration tests run in CI, with a local
@@ -153,6 +155,13 @@ ora lint packages/*.repo        # Validate directory
 ora lint package.repo --format json  # CI/CD output
 ```
 Checks: TOML syntax, required fields, URL template variables, security config, platform mappings.
+
+### Per-Registry Private Network Trust
+`network.trusted_hosts` (0.2.9) is global: a listed host is reachable from every
+registry's packages, public ones included. Finer: honour the registry's `trust_level`
+(`public` / `private`, stored but barely read) so that only packages from a registry
+marked private may reach private addresses. Needs the package's origin passed down to
+the HTTP client.
 
 ### Private Registry Auth
 - SSH keys for git-based registries
