@@ -66,6 +66,12 @@ pub struct NetworkSecurityConfig {
     /// Validate DNS resolution before requests (prevents rebinding)
     pub validate_dns_resolution: bool,
 
+    /// Hosts allowed past the private, loopback and link-local blocks: a host name
+    /// (`nexus.lan`), an IP (`192.168.1.20`) or a CIDR range (`10.42.0.0/16`). For the
+    /// artifact server on a private network a CI pushes archives to. Cloud metadata
+    /// endpoints stay blocked whatever this lists. Empty by default.
+    pub trusted_hosts: Vec<String>,
+
     /// Git protocol restrictions
     pub git: GitSecurityConfig,
 }
@@ -275,6 +281,7 @@ impl Default for NetworkSecurityConfig {
             max_download_size: 2 * 1024 * 1024 * 1024, // 2 GB
             timeout_seconds: 300,                      // 5 minutes
             validate_dns_resolution: true,             // Prevent DNS rebinding
+            trusted_hosts: Vec::new(),
             git: GitSecurityConfig::default(),
         }
     }
