@@ -2,7 +2,7 @@
 
 This guide explains how to create `.repo` files for different types of software packages.
 
-> **New to creating .repo files?** Start with the **[Quick Start Guide](QUICK_START_REPO.md)** - create your first .repo file in 5 minutes! ⚡
+> **New to creating .repo files?** Start with the **[Quick Start Guide](quick-start.md)** - create your first .repo file in 5 minutes! ⚡
 
 ## Table of Contents
 
@@ -1007,7 +1007,7 @@ binaries = ["fd-v*/fd"]
 
 ## Getting Help
 
-- **Schema Reference**: See [REPO_SCHEMA.md](REPO_SCHEMA.md)
+- **Schema Reference**: See [REPO_SCHEMA.md](repo-schema.md)
 - **Examples**: Check `tests/fixtures/repo_files/` for real-world examples
 - **GitHub Issues**: Report problems at the Ora repository
 

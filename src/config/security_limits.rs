@@ -18,9 +18,8 @@ pub const MAX_FILES_IN_ARCHIVE: usize = 100_000;
 /// Prevents stack exhaustion and filesystem issues
 pub const MAX_DIRECTORY_DEPTH: usize = 50;
 
-/// Maximum size of downloaded archive (2 GB)
-/// Prevents network DoS and disk exhaustion
-pub const MAX_DOWNLOAD_SIZE: u64 = 2 * 1024 * 1024 * 1024; // 2 GB
+// The download size limit is `network.max_download_size` in security.toml (2 GB by
+// default), read by the HTTP client; a constant here used to override the setting.
 
 /// Maximum path length (4096 bytes on most Unix systems)
 /// Prevents path length DoS attacks

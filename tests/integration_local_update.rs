@@ -130,18 +130,18 @@ struct Local {
 impl Local {
     fn new() -> Self {
         let env = TestEnvironment::new().unwrap();
-        // The test environment's policy, plus loopback: the packages come from 127.0.0.1.
+        // The test environment's policy, with the server's address trusted — the way a
+        // private Nexus or artifact server is: loopback as such stays blocked.
         std::fs::write(
             env.config_dir().join("security.toml"),
             r#"
 [network]
-block_localhost = true
+trusted_hosts = ["127.0.0.1"]
 
 [network.git]
 https_only = false
 allowed_schemes = ["https", "http", "file"]
-"#
-            .replace("block_localhost = true", "block_localhost = false"),
+"#,
         )
         .unwrap();
         let home = tempfile::tempdir().unwrap();
@@ -269,7 +269,7 @@ fn install_then_update_through_a_local_registry() {
 
 #[test]
 fn loopback_stays_refused_under_the_default_policy() {
-    // The same package, without the test's loopback opening: the download is refused.
+    // The same package, with no trusted_hosts entry: the download is refused.
     let mut server = mockito::Server::new();
     let registry_dir = tempfile::tempdir().unwrap();
     let registry_url = local_registry(registry_dir.path(), &server.url());

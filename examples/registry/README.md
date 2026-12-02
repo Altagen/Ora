@@ -272,6 +272,6 @@ https://windsurf.com/ora/windsurf.repo (example)
 
 ## See Also
 
-- [Creating .repo files](../../docs/CREATING_REPO_FILES.md)
+- [Creating .repo files](../../docs/packages/creating-repo-files.md)
 - [Provider examples](../providers/)
-- [Security best practices](../../ROADMAP/SECURITY.md)
+- [Security configuration](../../docs/user/security-configuration.md)

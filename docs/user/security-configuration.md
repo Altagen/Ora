@@ -16,15 +16,16 @@ Complete list of all security configuration variables:
 |----------|------|---------|-------------|
 | `https_only` | bool | `false` | Allow only HTTPS downloads |
 | `allow_redirects` | bool | `true` | Follow HTTP redirects |
-| `max_redirects` | usize | `5` | Maximum redirects to follow |
+| `max_redirects` | usize | `3` | Maximum redirects to follow; each hop is checked like the first URL |
 | `block_private_ips` | bool | `true` | Block RFC 1918 private IPs |
 | `block_localhost` | bool | `true` | Block localhost/127.0.0.1 |
 | `block_link_local` | bool | `true` | Block 169.254.x.x addresses |
 | `block_metadata_endpoints` | bool | `true` | Block cloud metadata IPs |
+| `trusted_hosts` | Vec<String> | `[]` | Hosts let through the private/loopback/link-local blocks: name, IP or CIDR ([below](#private-artifact-servers)) |
 | `allowed_schemes` | Vec<String> | `["https", "http"]` | Allowed URL schemes |
 | `max_download_size` | u64 | `2147483648` | Max download size (2 GB) |
-| `timeout_seconds` | u64 | `120` | Network timeout |
-| `validate_dns_resolution` | bool | `false` | Validate DNS before requests |
+| `timeout_seconds` | u64 | `300` | Network timeout |
+| `validate_dns_resolution` | bool | `true` | Validate DNS before requests |
 
 ### Git Security (`[network.git]`)
 
@@ -173,8 +174,9 @@ Controls all network operations.
 # Force HTTPS only (recommended for production)
 https_only = false  # false for compatibility, true for maximum security
 
-# Follow HTTP redirects
-allow_redirects = false  # false = more secure
+# Follow HTTP redirects. Each hop is checked like the first URL, so a redirect
+# cannot reach a blocked address. GitHub release downloads redirect: false breaks them.
+allow_redirects = true
 
 # Maximum number of redirects
 max_redirects = 3
@@ -196,9 +198,35 @@ timeout_seconds = 300           # 5 minutes
 validate_dns_resolution = true  # IMPORTANT!
 ```
 
+### Private artifact servers
+
+The usual setup: a CI builds `.tar.gz` archives and pushes them to an artifact server on
+a private network (Nexus, artifact-keeper, GitLab's package registry), and `.repo` files
+point there. Private addresses are blocked by default, because `.repo` files and
+version listings are written by third parties: an open private network would let a
+hostile one reach your router, NAS or admin pages from inside. So list the server
+instead of opening everything:
+
+```toml
+[network]
+trusted_hosts = ["nexus.lan", "192.168.1.20", "10.42.0.0/16"]
+```
+
+- A **host name** matches exactly, case aside: `nexus.lan` does not trust
+  `evil.nexus.lan`. It may resolve to a private address, which is what listing it is for.
+- An **IP** or a **CIDR range** (IPv4 or IPv6) trusts the addresses it covers.
+- It applies to the first URL and to every redirect hop: a trusted server cannot
+  redirect a download to an address that is not listed.
+- **Cloud metadata endpoints** (`169.254.169.254`) stay blocked whatever the list says.
+- `block_private_ips = false` still exists, and opens every private address to every
+  registry; prefer the list.
+
+A git registry on a private GitLab (`https://gitlab.lan/...`) needs nothing here: these
+checks apply to HTTP downloads, not to git clones.
+
 **Use cases**:
 
-- **Secure enterprise**: `https_only = true`, `allow_redirects = false`
+- **Secure enterprise**: `https_only = true`; `allow_redirects = false` only for sources that never redirect (GitHub releases do)
 - **Development environment**: Default values
 - **Restricted network**: Adjust `allowed_schemes`
 
@@ -468,7 +496,7 @@ max_cache_size_bytes = 10737418240  # 10 GB
 ```toml
 [network]
 https_only = true
-allow_redirects = false
+allow_redirects = false  # refuses GitHub release downloads, which redirect
 validate_dns_resolution = true
 
 [network.git]

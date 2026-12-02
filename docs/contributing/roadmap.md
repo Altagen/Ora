@@ -16,6 +16,21 @@ Security fixes are released immediately as patch versions with a clear advisory.
 
 ---
 
+## ✅ Recently Shipped
+
+- **0.2.9** — every redirect hop is checked like the first URL (it was followed unchecked,
+  so a public URL could reach a private or loopback address); `allow_redirects`,
+  `max_redirects`, `max_download_size`, `https_only`, `allowed_schemes` and
+  `timeout_seconds` apply; `trusted_hosts` lets a private artifact server (Nexus,
+  artifact-keeper) through by name, IP or CIDR, without opening the whole private network;
+  tests run on Linux arm64, and on macOS arm64 when possible.
+- **0.2.8** — checksum lines match the file name exactly (`ends_with` vouched for other
+  files); update installs before it removes; Ora installs and updates itself; tar keeps
+  permission bits; `block_localhost` applies; integration tests run in CI, with a local
+  install/update suite and `scripts/gate.sh`.
+
+---
+
 ## 🔴 Critical — Security Hardening
 
 ### GPG Signature Verification
@@ -35,15 +50,6 @@ Isolate post-installation scripts to prevent arbitrary code execution.
 - No network access by default, timeout enforcement
 
 **Impact**: Limits damage from malicious post-install scripts.
-
----
-
-### HTTP Redirect Enforcement
-The `allow_redirects` config option exists but is not enforced in the HTTP client.
-- Implement redirect validation in `src/utils/http.rs`
-- Log redirect attempts, fail on unexpected redirects
-
-**Impact**: Prevents redirect-based attacks.
 
 ---
 
@@ -150,6 +156,13 @@ ora lint package.repo --format json  # CI/CD output
 ```
 Checks: TOML syntax, required fields, URL template variables, security config, platform mappings.
 
+### Per-Registry Private Network Trust
+`network.trusted_hosts` (0.2.9) is global: a listed host is reachable from every
+registry's packages, public ones included. Finer: honour the registry's `trust_level`
+(`public` / `private`, stored but barely read) so that only packages from a registry
+marked private may reach private addresses. Needs the package's origin passed down to
+the HTTP client.
+
 ### Private Registry Auth
 - SSH keys for git-based registries
 - HTTP Basic Auth and token-based auth (GitHub, GitLab)
@@ -169,20 +182,32 @@ ora completions fish > ~/.config/fish/completions/ora.fish
 Respect `allow_force_checkout` config in Git provider — currently ignored.
 
 ### JSON/TOML Size Limits
-Enforce configured size limits in HTTP client to prevent DoS via oversized config files.
+Downloads honour `network.max_download_size` since 0.2.9, counted as the body arrives.
+Text and JSON responses (`get_text`, `get_json`: version discovery, provider APIs) are
+still read whole, without a limit.
+
+### E2E Suites Without the Network
+`tests/*.sh` clone from github.com, so CI does not run them. Move what they check into Rust
+integration tests against a `file://` registry and a 127.0.0.1 server, as
+`tests/integration_local_update.rs` does, and retire the scripts.
+
+### macOS arm64 Test Coverage
+The macOS arm64 archive is cross-compiled on an Intel runner. Its tests run on the arm64
+pool only as a best-effort job, because that pool often hands out no runner. Make it a
+required check once GitHub's capacity allows it.
 
 ### Content-Type Validation
 Validate HTTP response content types match expectations (JSON, binary, etc.).
-
-### Checksum Parsing
-Improve filename matching in `src/installer/verifier.rs` — current `ends_with()` may match wrong files.
 
 ---
 
 ## ⚪ Low Priority
 
 ### Self-Update
-`ora self-update` — download latest Ora release, verify integrity, replace binary atomically with rollback on failure.
+`ora update ora` works since 0.2.8: `ora.repo` installs Ora from its releases, and an
+update deploys the new version before removing the old one. What is left is a dedicated
+`ora self-update` that does not need the registry, and a check that the running binary is
+the one Ora manages.
 
 ### Download Resume
 HTTP Range requests for resuming interrupted downloads with exponential backoff.

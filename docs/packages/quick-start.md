@@ -414,8 +414,8 @@ For non-standard tags, you may need `custom-api` type (see advanced docs).
 
 ## Next Steps
 
-1. **Read the full guide**: [CREATING_REPO_FILES.md](CREATING_REPO_FILES.md)
-2. **Schema reference**: [REPO_SCHEMA.md](REPO_SCHEMA.md)
+1. **Read the full guide**: [CREATING_REPO_FILES.md](creating-repo-files.md)
+2. **Schema reference**: [REPO_SCHEMA.md](repo-schema.md)
 3. **Share your .repo files**: Create a registry and contribute to the ecosystem!
 
 ---

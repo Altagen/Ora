@@ -61,6 +61,10 @@ async fn show_config() -> Result<()> {
         format_bool(config.network.allow_redirects)
     );
     println!(
+        "  Max Redirects:           {}",
+        config.network.max_redirects
+    );
+    println!(
         "  Block Private IPs:       {}",
         format_bool(config.network.block_private_ips)
     );
@@ -71,6 +75,14 @@ async fn show_config() -> Result<()> {
     println!(
         "  Validate DNS:            {}",
         format_bool(config.network.validate_dns_resolution)
+    );
+    println!(
+        "  Trusted Hosts:           {}",
+        if config.network.trusted_hosts.is_empty() {
+            "none".to_string()
+        } else {
+            config.network.trusted_hosts.join(", ")
+        }
     );
     println!(
         "  Max Download:            {}",

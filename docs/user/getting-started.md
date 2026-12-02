@@ -553,7 +553,7 @@ mkdir ora-registry
 
 ### 3. Add .repo Files
 
-Create `.repo` files in the `ora-registry/` directory. See [Creating .repo Files](CREATING_REPO_FILES.md).
+Create `.repo` files in the `ora-registry/` directory. See [Creating .repo Files](../packages/creating-repo-files.md).
 
 Example `ora-registry/ripgrep.repo`:
 
@@ -638,7 +638,7 @@ allowed_schemes = ["https", "http"]
 max_archive_size = 1073741824  # 1GB
 ```
 
-See [Security Configuration](SECURITY_CONFIGURATION.md) for all options.
+See [Security Configuration](security-configuration.md) for all options.
 
 ---
 
@@ -744,16 +744,16 @@ source ~/.bashrc
 Now that you're familiar with the basics:
 
 1. **Read the docs**:
-   - [Creating .repo Files](CREATING_REPO_FILES.md) - Create package definitions
-   - [.repo Schema Reference](REPO_SCHEMA.md) - Complete schema
-   - [Security Configuration](SECURITY_CONFIGURATION.md) - Security options
+   - [Creating .repo Files](../packages/creating-repo-files.md) - Create package definitions
+   - [.repo Schema Reference](../packages/repo-schema.md) - Complete schema
+   - [Security Configuration](security-configuration.md) - Security options
 
 2. **Create your own registry** with packages for your organization
 
 3. **Contribute** to the project:
    - Report bugs: [GitHub Issues](https://github.com/Altagen/Ora/issues)
    - Suggest features: [GitHub Discussions](https://github.com/Altagen/Ora/discussions)
-   - Submit PRs: [Contributing Guide](../README.md#contributing)
+   - Submit PRs: [Contributing Guide](../../README.md#contributing)
 
 4. **Share** your experience and help others!
 
