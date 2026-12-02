@@ -88,32 +88,95 @@ impl HttpClient {
             url::Host::Ipv6(v6) => Some(IpAddr::V6(v6)),
             url::Host::Domain(_) => None,
         };
-        let is_localhost_name =
-            matches!(host, url::Host::Domain(d) if d.eq_ignore_ascii_case("localhost"));
+        let domain = match host {
+            url::Host::Domain(d) => Some(d),
+            _ => None,
+        };
+        let is_localhost_name = domain.is_some_and(|d| d.eq_ignore_ascii_case("localhost"));
 
-        if net.block_localhost && (is_localhost_name || ip.is_some_and(|ip| ip.is_loopback())) {
-            anyhow::bail!("Access to localhost is not allowed for security reasons");
-        }
+        // Metadata endpoints first: no trusted_hosts entry opens them.
         if let Some(ip) = ip {
-            if net.block_metadata_endpoints
-                && matches!(ip, IpAddr::V4(v4) if v4.octets() == [169, 254, 169, 254])
-            {
+            if net.block_metadata_endpoints && Self::is_metadata_ip(&ip) {
                 anyhow::bail!(
                     "Access to cloud metadata endpoints is not allowed for security reasons"
                 );
             }
+        }
+        if Self::is_trusted(net, domain, ip) {
+            log::debug!("{} is in network.trusted_hosts", url);
+            return Ok(parsed);
+        }
+
+        if net.block_localhost && (is_localhost_name || ip.is_some_and(|ip| ip.is_loopback())) {
+            anyhow::bail!(
+                "Access to localhost is not allowed for security reasons \
+                 (list it in network.trusted_hosts to allow it)"
+            );
+        }
+        if let Some(ip) = ip {
             if net.block_link_local && Self::is_link_local_ip(&ip) {
                 anyhow::bail!("Access to link-local addresses is not allowed for security reasons");
             }
             if net.block_private_ips && Self::is_private_ip(&ip) {
                 anyhow::bail!(
-                    "Access to private IP addresses is not allowed for security reasons: {}",
+                    "Access to private IP addresses is not allowed for security reasons: {} \
+                     (list it in network.trusted_hosts to allow it)",
                     ip
                 );
             }
         }
 
         Ok(parsed)
+    }
+
+    fn is_metadata_ip(ip: &IpAddr) -> bool {
+        matches!(ip, IpAddr::V4(v4) if v4.octets() == [169, 254, 169, 254])
+    }
+
+    /// Whether `network.trusted_hosts` names this host — by name, by IP, or by a CIDR
+    /// range containing the IP. A name matches exactly (case-insensitive, a trailing dot
+    /// ignored): `nexus.lan` does not trust `evil.nexus.lan`.
+    fn is_trusted(net: &NetworkSecurityConfig, domain: Option<&str>, ip: Option<IpAddr>) -> bool {
+        let domain = domain.map(|d| d.trim_end_matches('.'));
+        net.trusted_hosts.iter().any(|entry| {
+            let entry = entry.trim();
+            if let Some((base, prefix)) = entry.split_once('/') {
+                return match (ip, base.parse::<IpAddr>(), prefix.parse::<u8>()) {
+                    (Some(ip), Ok(base), Ok(prefix)) => Self::in_cidr(ip, base, prefix),
+                    _ => false,
+                };
+            }
+            if let Ok(entry_ip) = entry
+                .trim_matches(|c| c == '[' || c == ']')
+                .parse::<IpAddr>()
+            {
+                return ip == Some(entry_ip);
+            }
+            domain.is_some_and(|d| d.eq_ignore_ascii_case(entry.trim_end_matches('.')))
+        })
+    }
+
+    /// `ip` within `base/prefix`. A family mismatch or an out-of-range prefix is no match.
+    fn in_cidr(ip: IpAddr, base: IpAddr, prefix: u8) -> bool {
+        match (ip, base) {
+            (IpAddr::V4(ip), IpAddr::V4(base)) if prefix <= 32 => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u32::MAX << (32 - prefix)
+                };
+                u32::from(ip) & mask == u32::from(base) & mask
+            }
+            (IpAddr::V6(ip), IpAddr::V6(base)) if prefix <= 128 => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    u128::MAX << (128 - prefix)
+                };
+                u128::from(ip) & mask == u128::from(base) & mask
+            }
+            _ => false,
+        }
     }
 
     /// Checks if an IP address is in a private range. Loopback is not one: it has its
@@ -155,8 +218,18 @@ impl HttpClient {
         // Get hostname
         let host = url.host_str().context("URL must have a valid host")?;
 
+        // A trusted name may resolve to a private address — that is what listing it is
+        // for. Metadata stays refused below whatever the name.
+        let name_trusted = Self::is_trusted(net, Some(host), None);
+
         // If host is already an IP address, validate it directly
         if let Ok(ip) = host.parse::<IpAddr>() {
+            if net.block_metadata_endpoints && Self::is_metadata_ip(&ip) {
+                anyhow::bail!("Access to cloud metadata endpoints is blocked: {}", ip);
+            }
+            if Self::is_trusted(net, None, Some(ip)) {
+                return Ok(());
+            }
             if net.block_localhost && ip.is_loopback() {
                 anyhow::bail!("Access to localhost IP is blocked: {}", ip);
             }
@@ -186,6 +259,18 @@ impl HttpClient {
 
         // Validate each resolved IP
         for ip in resolved_ips {
+            // Cloud metadata: refused whatever trusted_hosts says.
+            if net.block_metadata_endpoints && Self::is_metadata_ip(&ip) {
+                anyhow::bail!(
+                    "SSRF attack detected: hostname '{}' resolved to cloud metadata endpoint {}",
+                    host,
+                    ip
+                );
+            }
+            if name_trusted || Self::is_trusted(net, None, Some(ip)) {
+                continue;
+            }
+
             // Check for localhost
             if net.block_localhost && ip.is_loopback() {
                 log::error!("❌ DNS rebinding attack detected!");
@@ -727,5 +812,116 @@ mod tests {
             .get_text(&format!("{}/slow", server.url()))
             .await
             .is_err());
+    }
+
+    fn trusting(entries: &[&str]) -> NetworkSecurityConfig {
+        NetworkSecurityConfig {
+            trusted_hosts: entries.iter().map(|e| e.to_string()).collect(),
+            ..NetworkSecurityConfig::default()
+        }
+    }
+
+    #[test]
+    fn test_trusted_hosts_match_by_name_ip_and_cidr() {
+        let net = trusting(&[
+            "nexus.lan",
+            "192.168.1.20",
+            "10.42.0.0/16",
+            "fd00::/8",
+            "junk/99",
+        ]);
+        let ip = |s: &str| Some(s.parse::<IpAddr>().unwrap());
+
+        assert!(HttpClient::is_trusted(&net, Some("nexus.lan"), None));
+        assert!(HttpClient::is_trusted(&net, Some("NEXUS.lan."), None));
+        // A name is exact: a subdomain is another host.
+        assert!(!HttpClient::is_trusted(&net, Some("evil.nexus.lan"), None));
+        assert!(!HttpClient::is_trusted(
+            &net,
+            Some("nexus.lan.evil.com"),
+            None
+        ));
+
+        assert!(HttpClient::is_trusted(&net, None, ip("192.168.1.20")));
+        assert!(!HttpClient::is_trusted(&net, None, ip("192.168.1.21")));
+        assert!(HttpClient::is_trusted(&net, None, ip("10.42.255.1")));
+        assert!(!HttpClient::is_trusted(&net, None, ip("10.43.0.1")));
+        assert!(HttpClient::is_trusted(&net, None, ip("fd12::1")));
+        assert!(!HttpClient::is_trusted(&net, None, ip("fe80::1")));
+        // A malformed entry trusts nothing rather than everything.
+        assert!(!HttpClient::is_trusted(
+            &trusting(&["junk/99", "/"]),
+            None,
+            ip("10.0.0.1")
+        ));
+    }
+
+    #[test]
+    fn test_trusted_hosts_open_private_addresses_but_never_metadata() {
+        let net = trusting(&["192.168.1.20", "10.42.0.0/16", "nexus.lan", "127.0.0.1"]);
+        for ok in [
+            "http://192.168.1.20/pkg.tar.gz",
+            "http://10.42.3.4:8081/repository/x.tar.gz",
+            "http://nexus.lan/x",
+            "http://127.0.0.1:9000/x",
+        ] {
+            assert!(HttpClient::validate_url_with(ok, &net).is_ok(), "{ok}");
+        }
+        for refused in [
+            "http://192.168.1.21/x",
+            "http://10.43.0.1/x",
+            "http://localhost/x",
+        ] {
+            assert!(
+                HttpClient::validate_url_with(refused, &net).is_err(),
+                "{refused}"
+            );
+        }
+        let metadata = trusting(&["169.254.169.254", "169.254.0.0/16"]);
+        assert!(HttpClient::validate_url_with("http://169.254.169.254/latest", &metadata).is_err());
+    }
+
+    #[test]
+    fn test_a_trusted_name_may_resolve_to_a_local_address() {
+        // `localhost` resolves to loopback on every machine, so it stands in for a LAN
+        // name resolving to 192.168.x here.
+        let url = url::Url::parse("http://localhost/x").unwrap();
+        assert!(
+            HttpClient::validate_dns_resolution(&url, &NetworkSecurityConfig::default()).is_err()
+        );
+        assert!(HttpClient::validate_dns_resolution(&url, &trusting(&["localhost"])).is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_a_trusted_server_serves_and_cannot_redirect_elsewhere_private() {
+        let mut server = mockito::Server::new_async().await;
+        let _pkg = server
+            .mock("GET", "/pkg")
+            .with_body("archive")
+            .create_async()
+            .await;
+        let _away = server
+            .mock("GET", "/away")
+            .with_status(302)
+            .with_header("location", "http://10.0.0.1/x")
+            .create_async()
+            .await;
+        // Loopback stays blocked by policy; only the listed address is let through.
+        let client = HttpClient::with_policy(trusting(&["127.0.0.1"])).unwrap();
+        assert_eq!(
+            client
+                .get_text(&format!("{}/pkg", server.url()))
+                .await
+                .unwrap(),
+            "archive"
+        );
+        let err = client
+            .get(&format!("{}/away", server.url()))
+            .await
+            .unwrap_err();
+        assert!(
+            format!("{err:#}").contains("Refused the redirect"),
+            "{err:#}"
+        );
     }
 }
