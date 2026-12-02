@@ -242,4 +242,4 @@ Issues and bug reports are welcome on [GitHub](https://github.com/Altagen/Ora/is
 Ora is dual-licensed under your choice of:
 
 - MIT License — [LICENSE-MIT](LICENSE-MIT)
-- Apache License 2.0 — [LICENSE](LICENSE)
+- Apache License 2.0 — [LICENSE-APACHE](LICENSE-APACHE)
