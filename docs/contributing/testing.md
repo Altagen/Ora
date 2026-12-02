@@ -251,9 +251,8 @@ let allow_insecure = installed.allow_insecure || repo_config.security.allow_inse
 
 ## Related Documentation
 
-- [ROADMAP.md](../ROADMAP.md) - Overall project roadmap
-- [SECURITY.md](SECURITY.md) - Security testing requirements
-- [FEATURES.md](FEATURES.md) - Feature testing requirements
+- [roadmap.md](roadmap.md) - Overall project roadmap
+- [Security configuration](../user/security-configuration.md) - What the security settings do
 
 ---
 

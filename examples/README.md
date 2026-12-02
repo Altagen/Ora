@@ -10,8 +10,8 @@ examples/
 │   ├── github-releases/
 │   ├── webpage-scraping/
 │   ├── direct-url/
-│   ├── gitlab-releases/
-│   └── custom-api/
+│   ├── gitlab-releases/   (coming soon)
+│   └── custom-api/        (coming soon)
 └── registry/           # Example registry configuration
     └── ora-registry/   # Registry with multiple packages
 ```
@@ -35,11 +35,11 @@ Examples of packages that scrape download URLs from HTML pages:
 Examples of packages with direct download URLs:
 - **simple-tool** - Basic example with platform-specific URLs
 
-### [GitLab Releases](providers/gitlab-releases/)
+### GitLab Releases
 
 Examples of packages using GitLab releases (coming soon)
 
-### [Custom API](providers/custom-api/)
+### Custom API
 
 Examples of packages using custom APIs for version discovery (coming soon)
 
@@ -90,8 +90,8 @@ ora install package --repo ./examples/providers/github-releases/prometheus.repo
 
 ## Documentation
 
-- [Creating .repo files](../docs/CREATING_REPO_FILES.md)
-- [Provider types](../docs/PROVIDERS.md) (coming soon)
+- [Creating .repo files](../docs/packages/creating-repo-files.md)
+- [Provider types](../docs/packages/repo-schema.md)
 - [Registry setup](./registry/README.md)
 
 ## Contributing Examples

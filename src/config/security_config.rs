@@ -510,6 +510,12 @@ block_localhost = true
 block_link_local = true
 block_metadata_endpoints = true
 
+# Hosts let through the private, loopback and link-local blocks: your own artifact
+# server (Nexus, artifact-keeper, GitLab packages) on a private network. A host name
+# (matched exactly), an IP or a CIDR range. Cloud metadata endpoints stay blocked.
+# trusted_hosts = ["nexus.lan", "192.168.1.20", "10.42.0.0/16"]
+trusted_hosts = []
+
 # Allowed URL schemes
 allowed_schemes = ["https", "http"]
 

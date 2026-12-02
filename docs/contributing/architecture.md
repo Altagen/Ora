@@ -168,7 +168,7 @@ max_file_size = "5GB"
 
 ## Offline Mode Architecture
 
-**Status**: Planned (see [OFFLINE.md](OFFLINE.md))
+**Status**: Planned (see [the roadmap](roadmap.md#offline-mode--lockfile))
 **Priority**: Medium
 
 Better support for air-gapped environments.
@@ -196,7 +196,7 @@ Better support for air-gapped environments.
 - Install from lockfile
 - Verify lockfile integrity
 
-See [OFFLINE.md](OFFLINE.md) for detailed architecture.
+See [the roadmap](roadmap.md#offline-mode--lockfile) for the planned design.
 
 ---
 

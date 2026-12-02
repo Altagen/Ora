@@ -67,7 +67,7 @@ ora registry sync
 ora install ripgrep
 ```
 
-**New to Ora?** See the [Getting Started Guide](docs/GETTING_STARTED.md) for a complete walkthrough.
+**New to Ora?** See the [Getting Started Guide](docs/user/getting-started.md) for a complete walkthrough.
 
 ---
 
@@ -163,7 +163,11 @@ Ora uses TOML configuration files in XDG locations:
 
 Security is Ora's top priority. All downloads are verified with checksums, and the system includes protections against path traversal, zip bombs, SSRF attacks, and more.
 
-For complete security details, see [Security Configuration](docs/SECURITY_CONFIGURATION.md).
+Archives on your own server in a private network (Nexus, artifact-keeper, GitLab
+packages) are reached by listing it in `network.trusted_hosts`; see
+[private artifact servers](docs/user/security-configuration.md#private-artifact-servers).
+
+For complete security details, see [Security Configuration](docs/user/security-configuration.md).
 
 **Reporting security vulnerabilities:** Please use [GitHub Security Advisories](https://github.com/Altagen/Ora/security/advisories/new) — do not open public issues.
 
@@ -217,13 +221,13 @@ bash scripts/gate.sh
 ## Documentation
 
 ### For Users
-- [Getting Started](docs/GETTING_STARTED.md) — Installation, first steps, daily usage
-- [Security Configuration](docs/SECURITY_CONFIGURATION.md) — Security policies and options
+- [Getting Started](docs/user/getting-started.md) — Installation, first steps, daily usage
+- [Security Configuration](docs/user/security-configuration.md) — Security policies and options
 
 ### For Package Creators
-- [Quick Start: Create a .repo File](docs/QUICK_START_REPO.md) — 5-minute guide
-- [Creating .repo Files](docs/CREATING_REPO_FILES.md) — Complete packaging guide
-- [.repo Schema Reference](docs/REPO_SCHEMA.md) — Full schema documentation
+- [Quick Start: Create a .repo File](docs/packages/quick-start.md) — 5-minute guide
+- [Creating .repo Files](docs/packages/creating-repo-files.md) — Complete packaging guide
+- [.repo Schema Reference](docs/packages/repo-schema.md) — Full schema documentation
 
 ---
 
