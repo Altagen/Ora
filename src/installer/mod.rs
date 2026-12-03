@@ -1,3 +1,4 @@
+pub mod dependencies;
 pub mod deployer;
 pub mod downloader;
 pub mod extractor;

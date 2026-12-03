@@ -20,6 +20,11 @@ aarch64 = "aarch64"
 
 [install]
 binaries = ["rite"]
+# The launcher entry and its icon: Rite writes them itself (ADR 0030). The binary already in
+# ~/.local/bin is Ora's link to this one, so --install keeps it and writes only the entry,
+# whose Exec= follows that link through every update. Called by its path: the script's
+# shell need not have ~/.local/bin on its PATH.
+post_install = '"$INSTALL_DIR/rite" --install'
 
 [security]
 allow_insecure = false
@@ -34,3 +39,17 @@ format = "multi-hash"
 license = "MIT OR Apache-2.0"
 authors = ["Altagen"]
 tags = ["ssh", "terminal", "gui", "connection-manager"]
+
+# What the window needs from the system on Linux (macOS has its own web view). Checked
+# before anything is downloaded; missing, Ora names the package and offers to install it.
+[[metadata.dependencies]]
+name = "WebKitGTK 4.1"
+library = "libwebkit2gtk-4.1.so.0"
+os = ["linux"]
+packages = { arch = "webkit2gtk-4.1", debian = "libwebkit2gtk-4.1-0", fedora = "webkit2gtk4.1", suse = "libwebkit2gtk-4_1-0" }
+
+[[metadata.dependencies]]
+name = "GTK 3"
+library = "libgtk-3.so.0"
+os = ["linux"]
+packages = { arch = "gtk3", debian = "libgtk-3-0", fedora = "gtk3", suse = "libgtk-3-0" }

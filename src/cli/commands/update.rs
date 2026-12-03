@@ -101,6 +101,13 @@ pub async fn execute(args: UpdateArgs) -> Result<()> {
         } else {
             InstallMode::Userland
         };
+        // A new version may need something the old one did not.
+        install::check_dependencies(
+            &package_name,
+            &resolved.repo_config,
+            args.install_deps,
+            args.skip_deps,
+        )?;
         let updated =
             install::fetch_and_deploy(&package_name, &resolved, install_mode, allow_insecure)
                 .await?;

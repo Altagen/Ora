@@ -18,6 +18,10 @@ Security fixes are released immediately as patch versions with a clear advisory.
 
 ## ✅ Recently Shipped
 
+- **0.2.10** — system dependencies: a `.repo` declares the libraries and commands a
+  package needs and the package that provides each, per distribution family; Ora checks
+  before downloading, prints the exact command, and runs it with the person's agreement
+  (`[y/N]`, `--install-deps`), or installs anyway with `--skip-deps`.
 - **0.2.9** — every redirect hop is checked like the first URL (it was followed unchecked,
   so a public URL could reach a private or loopback address); `allow_redirects`,
   `max_redirects`, `max_download_size`, `https_only`, `allowed_schemes` and
@@ -50,6 +54,19 @@ Isolate post-installation scripts to prevent arbitrary code execution.
 - No network access by default, timeout enforcement
 
 **Impact**: Limits damage from malicious post-install scripts.
+
+---
+
+### Script Settings That Are Only Displayed
+`scripts.enabled`, `scripts.require_confirmation` and `scripts.block_public_registry_scripts`
+are shown by `ora security` and read by nothing: a post-install script runs after a `[y/N]`
+whatever they say, and `--insecure` is the only way past the question.
+- `enabled = false` refuses every script; `block_public_registry_scripts` refuses one from a
+  `public` registry
+- `require_confirmation = false` skips the question without `--insecure` and the other
+  checks it lowers
+
+**Impact**: A setting that reads as protection and is not one.
 
 ---
 

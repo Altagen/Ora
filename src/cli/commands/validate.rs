@@ -66,6 +66,39 @@ pub async fn execute(args: ValidateArgs) -> Result<()> {
         println!("  - URL: {}", version_config.discovery_url);
     }
 
+    // System dependencies: each names what to look for, and only families Ora installs into.
+    let deps = repo_config
+        .metadata
+        .as_ref()
+        .map(|m| m.dependencies.as_slice())
+        .unwrap_or(&[]);
+    for dep in deps {
+        if dep.library.is_none() && dep.command.is_none() {
+            anyhow::bail!(
+                "dependency '{}' names neither a library nor a command to look for",
+                dep.name
+            );
+        }
+        if let Some(bad) = dep
+            .packages
+            .keys()
+            .find(|k| !crate::installer::dependencies::families().any(|f| f == k.as_str()))
+        {
+            anyhow::bail!(
+                "dependency '{}': '{bad}' is not a family Ora installs into ({})",
+                dep.name,
+                crate::installer::dependencies::families()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+        println!(
+            "✅ Dependency: {} ({})",
+            dep.name,
+            dep.packages.keys().cloned().collect::<Vec<_>>().join(", ")
+        );
+    }
+
     println!("\n✅ Validation successful! The .repo file is valid.");
 
     Ok(())
