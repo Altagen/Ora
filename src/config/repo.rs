@@ -157,11 +157,29 @@ pub struct MetadataConfig {
     pub dependencies: Vec<SystemDependency>,
 }
 
+/// Something the package needs that Ora does not ship: a shared library or a command,
+/// and the package that provides it in each family of distributions
+/// (`installer::dependencies`).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SystemDependency {
+    /// How it is named to the person: `WebKitGTK 4.1`.
     pub name: String,
+    /// Informational: not checked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_version: Option<String>,
+    /// A shared library, by the file name the loader looks for: `libwebkit2gtk-4.1.so.0`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// A command that must be on `PATH`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The operating systems it applies to (`linux`, `macos`); empty for all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub os: Vec<String>,
+    /// The package that provides it, by family: `arch`, `debian`, `fedora`, `suse`.
+    /// Several packages are separated by spaces.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub packages: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
