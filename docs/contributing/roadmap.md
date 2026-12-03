@@ -53,6 +53,19 @@ Isolate post-installation scripts to prevent arbitrary code execution.
 
 ---
 
+### Script Settings That Are Only Displayed
+`scripts.enabled`, `scripts.require_confirmation` and `scripts.block_public_registry_scripts`
+are shown by `ora security` and read by nothing: a post-install script runs after a `[y/N]`
+whatever they say, and `--insecure` is the only way past the question.
+- `enabled = false` refuses every script; `block_public_registry_scripts` refuses one from a
+  `public` registry
+- `require_confirmation = false` skips the question without `--insecure` and the other
+  checks it lowers
+
+**Impact**: A setting that reads as protection and is not one.
+
+---
+
 ### Template Injection Fixes
 Unsafe `resolve_template()` usage in provider implementations.
 - `src/providers/gitlab.rs` — template resolution without escaping
