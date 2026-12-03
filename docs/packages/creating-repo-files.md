@@ -11,6 +11,7 @@ This guide explains how to create `.repo` files for different types of software 
 - [Step-by-Step: Prometheus](#step-by-step-prometheus)
 - [Webpage Scraping Provider](#webpage-scraping-provider)
 - [Step-by-Step: Windsurf IDE](#step-by-step-windsurf-ide)
+- [System Dependencies](#system-dependencies)
 - [Common Patterns](#common-patterns)
 - [Debugging Your .repo File](#debugging-your-repo-file)
 - [Troubleshooting](#troubleshooting)
@@ -622,6 +623,54 @@ git add .
 git commit -m "Add ripgrep package"
 git push origin main
 ```
+
+---
+
+## System Dependencies
+
+Some packages need something from the system that Ora does not ship: a GUI binary needs
+its toolkit, a tool may need `git`. Declare it, and Ora checks before downloading
+anything. What is missing is named, with the exact command that installs it on this
+distribution:
+
+```toml
+[[metadata.dependencies]]
+name = "WebKitGTK 4.1"                 # how it is named to the person
+library = "libwebkit2gtk-4.1.so.0"     # a shared library, by the file the loader looks for
+os = ["linux"]                         # optional: only on these systems
+packages = { arch = "webkit2gtk-4.1", debian = "libwebkit2gtk-4.1-0", fedora = "webkit2gtk4.1", suse = "libwebkit2gtk-4_1-0" }
+
+[[metadata.dependencies]]
+name = "Git"
+command = "git"                        # or a command that must be on PATH
+packages = { arch = "git", debian = "git", fedora = "git", suse = "git" }
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Shown to the person. |
+| `library` | A shared library, looked for where the dynamic loader looks (`/etc/ld.so.conf`, its includes, the usual directories). |
+| `command` | A command that must be executable on `PATH`. |
+| `os` | `linux`, `macos`. Empty: every system. |
+| `packages` | The package that provides it, per family: `arch`, `debian`, `fedora`, `suse`. Several packages in one string, separated by spaces. |
+
+The family comes from `/etc/os-release`: its `ID`, then each `ID_LIKE` — so CachyOS and
+Manjaro are `arch`, Ubuntu and Mint are `debian`, Rocky and Alma are `fedora`.
+
+When something is missing, `ora install` and `ora update`:
+
+1. name it, and print the command: `sudo pacman -S --needed --noconfirm webkit2gtk-4.1`;
+2. ask `Run it now? [y/N]` in a terminal, and run it in that terminal, so `sudo` can ask
+   for a password;
+3. otherwise stop, with nothing downloaded and nothing installed.
+
+`--install-deps` runs the command without asking; `--skip-deps` installs anyway. On a
+distribution Ora does not know, or when the `.repo` names no package for it, Ora says what
+is missing and installs nothing. A registry never runs the command on its own: installing
+system packages needs root, and a `.repo` comes from someone else's repository.
+
+`ora validate` refuses a dependency with neither `library` nor `command`, and a family Ora
+does not install into.
 
 ---
 
