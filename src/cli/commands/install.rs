@@ -8,7 +8,7 @@ use crate::config::installed::InstalledPackage;
 use crate::config::local_metadata::LocalMetadata;
 use crate::config::repo::RepoConfig;
 use crate::config::GlobalConfig;
-use crate::installer::{run_post_install, Deployer, Downloader, Extractor, Verifier};
+use crate::installer::{dependencies, run_post_install, Deployer, Downloader, Extractor, Verifier};
 use crate::providers::create_provider;
 use crate::registry::RegistryManager;
 use crate::security::{AuditLogger, SecurityWarningManager};
@@ -50,6 +50,13 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
         args.allow_insecure,
     )
     .await?;
+    // Before anything is downloaded: a package that cannot start is not worth fetching.
+    check_dependencies(
+        &package_name,
+        &resolved.repo_config,
+        args.install_deps,
+        args.skip_deps,
+    )?;
     let installed_package =
         fetch_and_deploy(&package_name, &resolved, install_mode, args.allow_insecure).await?;
 
@@ -71,6 +78,29 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
     );
 
     Ok(())
+}
+
+/// The system dependencies `repo` declares, checked and, with the person's agreement,
+/// installed (`installer::dependencies`).
+pub(crate) fn check_dependencies(
+    package: &str,
+    repo: &RepoConfig,
+    install: bool,
+    skip: bool,
+) -> Result<()> {
+    let deps = repo
+        .metadata
+        .as_ref()
+        .map(|m| m.dependencies.as_slice())
+        .unwrap_or(&[]);
+    let policy = if skip {
+        dependencies::Policy::Skip
+    } else if install {
+        dependencies::Policy::Install
+    } else {
+        dependencies::Policy::Ask
+    };
+    dependencies::ensure(package, deps, policy)
 }
 
 /// `name` or `name@registry`.

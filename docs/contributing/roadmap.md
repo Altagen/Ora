@@ -18,6 +18,10 @@ Security fixes are released immediately as patch versions with a clear advisory.
 
 ## ✅ Recently Shipped
 
+- **0.2.10** — system dependencies: a `.repo` declares the libraries and commands a
+  package needs and the package that provides each, per distribution family; Ora checks
+  before downloading, prints the exact command, and runs it with the person's agreement
+  (`[y/N]`, `--install-deps`), or installs anyway with `--skip-deps`.
 - **0.2.9** — every redirect hop is checked like the first URL (it was followed unchecked,
   so a public URL could reach a private or loopback address); `allow_redirects`,
   `max_redirects`, `max_download_size`, `https_only`, `allowed_schemes` and

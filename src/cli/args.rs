@@ -69,6 +69,15 @@ pub struct InstallArgs {
     #[arg(long, name = "allow-insecure")]
     pub allow_insecure: bool,
 
+    /// Install missing system dependencies without asking (runs the system's package
+    /// manager, with sudo)
+    #[arg(long, conflicts_with = "skip_deps")]
+    pub install_deps: bool,
+
+    /// Install even when system dependencies are missing
+    #[arg(long)]
+    pub skip_deps: bool,
+
     /// Install from a local tar.gz archive
     #[arg(long)]
     pub local: Option<String>,
@@ -101,6 +110,14 @@ pub struct UpdateArgs {
 
     #[arg(long)]
     pub all: bool,
+
+    /// Install system dependencies a new version adds, without asking
+    #[arg(long, conflicts_with = "skip_deps")]
+    pub install_deps: bool,
+
+    /// Update even when system dependencies are missing
+    #[arg(long)]
+    pub skip_deps: bool,
 }
 
 #[derive(clap::Args)]

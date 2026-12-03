@@ -364,6 +364,12 @@ ora install ripgrep
 
 # Install specific version
 ora install ripgrep --version 14.1.0
+
+# A package that needs something from the system (a GUI toolkit, git…) says so before
+# anything is downloaded, with the command that installs it. To let Ora run it:
+ora install rite --install-deps
+# Or to install anyway:
+ora install rite --skip-deps
 ```
 
 The installation process:
