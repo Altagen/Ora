@@ -20,6 +20,11 @@ aarch64 = "aarch64"
 
 [install]
 binaries = ["rite"]
+# The launcher entry and its icon: Rite writes them itself (ADR 0030). The binary already in
+# ~/.local/bin is Ora's link to this one, so --install keeps it and writes only the entry,
+# whose Exec= follows that link through every update. Called by its path: the script's
+# shell need not have ~/.local/bin on its PATH.
+post_install = '"$INSTALL_DIR/rite" --install'
 
 [security]
 allow_insecure = false
