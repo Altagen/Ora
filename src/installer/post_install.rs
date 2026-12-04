@@ -13,21 +13,19 @@ pub async fn run_post_install(
     custom_env: &HashMap<String, String>,
     allow_without_confirmation: bool,
 ) -> Result<()> {
-    log::warn!("⚠️  SECURITY WARNING: Package contains post-install script");
-    log::warn!("Post-install scripts can execute arbitrary code on your system");
+    // What will run, exactly, and with whose rights — asked before, never after.
+    println!(
+        "{} Post-install script, run with your permissions:",
+        console::style("→").cyan().bold()
+    );
+    for line in script.lines() {
+        println!("    {}", console::style(line).bold());
+    }
 
-    // Show the script to the user
-    println!("\n⚠️  SECURITY WARNING ⚠️");
-    println!("This package contains a post-install script that will execute on your system.");
-    println!("Post-install scripts can run arbitrary commands with your user permissions.");
-    println!("\n📜 Script content:");
-    println!("─────────────────────────────────────────────────────────");
-    println!("{}", script);
-    println!("─────────────────────────────────────────────────────────");
-
-    // Request explicit user confirmation unless --insecure flag was used
     if !allow_without_confirmation {
-        println!("\n❓ Do you want to run this post-install script? [y/N]");
+        print!("  Run it? [y/N] ");
+        use std::io::Write;
+        std::io::stdout().flush().ok();
 
         let mut input = String::new();
         std::io::stdin()
@@ -39,11 +37,11 @@ pub async fn run_post_install(
 
         if !confirmed {
             log::info!("Post-install script execution cancelled by user");
-            println!("⚠️  Post-install script skipped. Package may not function correctly.");
+            crate::utils::ui::skipped("Post-install", "skipped: the package may need it to work");
             return Ok(());
         }
     } else {
-        log::warn!("Skipping user confirmation due to --insecure flag");
+        println!("  Running it without asking (--allow-insecure).");
     }
 
     log::info!("Running post-install script with user approval");
@@ -101,24 +99,24 @@ pub async fn run_post_install(
         }
     };
 
-    // Log output
+    // What it said, and how it ended: a failure does not undo the install, but it is
+    // shown — a line in a log nobody reads is how "exited with code 127" went unexplained.
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-
-    if !stdout.is_empty() {
-        log::debug!("Post-install stdout:\n{}", stdout);
-    }
-
-    if !stderr.is_empty() {
-        log::warn!("Post-install stderr:\n{}", stderr);
-    }
-
-    if !output.status.success() {
-        log::warn!(
-            "Post-install script exited with code: {:?}",
-            output.status.code()
-        );
-        // Don't fail the installation, just warn
+    if output.status.success() {
+        crate::utils::ui::step("Post-install", "done");
+        for line in stdout.lines().filter(|l| !l.trim().is_empty()) {
+            crate::utils::ui::detail(line);
+        }
+    } else {
+        let code = output
+            .status
+            .code()
+            .map_or("by a signal".to_string(), |c| format!("{c}"));
+        crate::utils::ui::failed("Post-install", &format!("exited {code}"));
+        for line in stderr.lines().filter(|l| !l.trim().is_empty()).take(5) {
+            println!("    {line}");
+        }
     }
 
     Ok(())

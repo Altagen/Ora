@@ -15,6 +15,7 @@ use crate::security::{AuditLogger, SecurityWarningManager};
 use crate::storage::cache::Cache;
 use crate::storage::database::{load_global_config, load_installed_db, save_installed_db};
 use crate::utils::platform::{default_arch_mapping, default_os_mapping, Platform};
+use crate::utils::ui;
 
 pub async fn execute(args: InstallArgs) -> Result<()> {
     // Check if this is a local installation
@@ -42,6 +43,7 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
         return Ok(());
     }
 
+    let started = std::time::Instant::now();
     let resolved = resolve(
         &package_name,
         registry_name.as_deref(),
@@ -50,6 +52,12 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
         args.allow_insecure,
     )
     .await?;
+    ui::header(&format!(
+        "{} {} ({})",
+        package_name,
+        resolved.version,
+        source_label(&resolved.registry_source)
+    ));
     // Before anything is downloaded: a package that cannot start is not worth fetching.
     check_dependencies(
         &package_name,
@@ -73,11 +81,49 @@ pub async fn execute(args: InstallArgs) -> Result<()> {
         .await?;
 
     println!(
-        "✅ Successfully installed {} {}",
-        package_name, resolved.version
+        "✅ Successfully installed {} {} in {}",
+        package_name,
+        resolved.version,
+        ui::human_duration(started.elapsed())
     );
 
     Ok(())
+}
+
+/// Where a package came from, as the header names it.
+fn source_label(source: &str) -> String {
+    match source.split_once(':') {
+        Some(("registry", name)) => format!("registry {name}"),
+        Some(("file", path)) => format!("from {path}"),
+        _ => source.to_string(),
+    }
+}
+
+/// What the checksum step checked.
+fn checksum_label(repo: &RepoConfig, version: &str, allow_insecure: bool) -> String {
+    match &repo.security.checksum {
+        Some(c) => {
+            let url = c.url.replace("{version}", version);
+            let file = url
+                .rsplit('/')
+                .next()
+                .unwrap_or("checksum file")
+                .to_string();
+            format!("{:?} verified · {file}", c.algorithm).to_lowercase()
+        }
+        None if allow_insecure || repo.security.allow_insecure => {
+            "none declared (insecure)".to_string()
+        }
+        None => "none declared".to_string(),
+    }
+}
+
+/// `~/.local/bin/rite` rather than `/home/someone/.local/bin/rite`.
+fn home_relative(path: &str) -> String {
+    match dirs::home_dir().map(|h| h.to_string_lossy().into_owned()) {
+        Some(home) if path.starts_with(&home) => format!("~{}", &path[home.len()..]),
+        _ => path.to_string(),
+    }
 }
 
 /// The system dependencies `repo` declares, checked and, with the person's agreement,
@@ -261,9 +307,18 @@ pub(crate) async fn fetch_and_deploy(
     }
 
     let download_path = Cache::download_path(filename)?;
-    Downloader::new()?
-        .download(&download_url, &download_path)
+    ui::detail(&download_url);
+    let (bytes, took) = Downloader::new()?
+        .download_with_progress(&download_url, &download_path, filename)
         .await?;
+    ui::step(
+        "Downloaded",
+        &format!(
+            "{filename} · {} · {}",
+            ui::human_bytes(bytes),
+            ui::human_duration(took)
+        ),
+    );
 
     Verifier::new()?
         .verify(
@@ -275,9 +330,23 @@ pub(crate) async fn fetch_and_deploy(
             allow_insecure,
         )
         .await?;
+    ui::step(
+        "Checksum",
+        &checksum_label(&resolved.repo_config, version, allow_insecure),
+    );
 
     let extract_dir = Cache::download_path(&format!("{}_extract", package_name))?;
     Extractor::extract(&download_path, &extract_dir)?;
+    let files = walkdir::WalkDir::new(&extract_dir)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .count();
+    ui::step(
+        "Extracted",
+        &format!("{files} file{}", if files == 1 { "" } else { "s" }),
+    );
+    ui::detail(&extract_dir.display().to_string());
 
     let deployment = Deployer::deploy(
         &extract_dir,
@@ -286,6 +355,11 @@ pub(crate) async fn fetch_and_deploy(
         package_name,
         version,
     )?;
+
+    ui::step("Installed", &home_relative(&deployment.install_dir));
+    for link in &deployment.symlinks {
+        ui::step("Linked", &home_relative(link));
+    }
 
     if let Some(post_install_script) = &resolved.repo_config.install.post_install {
         let install_dir = std::path::PathBuf::from(&deployment.install_dir);

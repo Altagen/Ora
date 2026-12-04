@@ -8,9 +8,13 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
 
-    /// Enable verbose output (INFO level logs)
-    #[arg(long, global = true)]
+    /// Show the URLs and paths behind each step of an install or an update
+    #[arg(long, global = true, conflicts_with = "quiet")]
     pub verbose: bool,
+
+    /// Print only errors and the final result
+    #[arg(long, global = true)]
+    pub quiet: bool,
 
     /// Enable debug output (DEBUG level logs, implies --verbose)
     #[arg(long, global = true)]

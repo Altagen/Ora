@@ -18,6 +18,11 @@ Security fixes are released immediately as patch versions with a clear advisory.
 
 ## ✅ Recently Shipped
 
+- **0.2.11** — an install says what it does: one line per step (dependencies, download,
+  checksum, extraction, install, link), a progress bar with speed and time left in a
+  terminal and plain lines elsewhere, the post-install script's command before and its
+  result after (a failure shown with its error, no longer a line in a log), the total
+  time; `--quiet` and `--verbose`.
 - **install.sh** — `curl … | sh` installs Ora for the account, never as root: the release
   is checked against `SHA256SUMS.txt`, then Ora installs itself as a package, so
   `ora update ora` and `ora uninstall ora` work without sudo. System-wide installs are the
@@ -199,7 +204,8 @@ the HTTP client.
 - Secure per-registry credential storage
 
 ### Progress Indicators
-Download progress bars with speed and ETA, parallel operation tracking, quiet mode for CI/CD.
+Parallel operation tracking (an `update --all` that downloads several packages at once).
+The bar, the step lines, `--quiet` and `--verbose` shipped in 0.2.11.
 
 ### Shell Completions
 ```bash
