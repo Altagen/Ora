@@ -387,6 +387,31 @@ ora install rite --install-deps
 ora install rite --skip-deps
 ```
 
+An install says what it does, one line per step:
+
+```
+→ rite 0.2.11 (registry altagen)
+✓ System dependencies  WebKitGTK 4.1, GTK 3
+✓ Downloaded           rite-0.2.11-linux-x86_64.tar.gz · 9.2 MB · 2.1s
+✓ Checksum             sha256 verified · rite-0.2.11-checksums.txt
+✓ Extracted            1 file
+✓ Installed            ~/.local/share/ora/packages/rite/0.2.11
+✓ Linked               ~/.local/bin/rite
+→ Post-install script, run with your permissions:
+    "$INSTALL_DIR/rite" --install
+  Run it? [y/N] y
+✓ Post-install         done
+✅ Successfully installed rite 0.2.11 in 3.4s
+```
+
+In a terminal the download draws a progress bar (size, speed, time left); in a script or a
+CI log it is the single `Downloaded` line. `--verbose` adds the URL and the paths behind
+each step; `--quiet` prints only errors and the final line. `--debug` is for Ora's own logs.
+
+```bash
+ora --quiet install rite
+```
+
 The installation process:
 1. ✅ Finds package definition in registry
 2. ✅ Detects your OS and architecture

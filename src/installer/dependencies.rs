@@ -191,6 +191,14 @@ pub fn ensure(package: &str, deps: &[SystemDependency], policy: Policy) -> Resul
     let host = Host::detect();
     let gone = missing(deps, &host);
     if gone.is_empty() {
+        let here: Vec<_> = deps
+            .iter()
+            .filter(|d| d.os.is_empty() || d.os.iter().any(|o| o == &host.os))
+            .map(|d| d.name.as_str())
+            .collect();
+        if !here.is_empty() {
+            crate::utils::ui::step("System dependencies", &here.join(", "));
+        }
         return Ok(());
     }
     println!("\n{package} needs, on this system:");

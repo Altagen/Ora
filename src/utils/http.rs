@@ -406,6 +406,19 @@ impl HttpClient {
     /// reading the whole body into memory first put no bound on it at all. A refused or
     /// failed download leaves no partial file behind.
     pub async fn download_file(&self, url: &str, dest: &std::path::Path) -> Result<()> {
+        self.download_file_with_progress(url, dest, None)
+            .await
+            .map(|_| ())
+    }
+
+    /// [`download_file`](Self::download_file), advancing `progress` as the bytes arrive.
+    /// Returns how many were written.
+    pub async fn download_file_with_progress(
+        &self,
+        url: &str,
+        dest: &std::path::Path,
+        progress: Option<&indicatif::ProgressBar>,
+    ) -> Result<u64> {
         use tokio::io::AsyncWriteExt;
         log::debug!("Downloading {} to {:?}", url, dest);
 
@@ -427,9 +440,12 @@ impl HttpClient {
             if length > limit {
                 return Err(too_big(length));
             }
+            if let Some(pb) = progress {
+                pb.set_length(length);
+            }
         }
 
-        let result: Result<()> = async {
+        let result: Result<u64> = async {
             let mut file = tokio::fs::File::create(dest)
                 .await
                 .context("Failed to create download file")?;
@@ -446,9 +462,12 @@ impl HttpClient {
                 file.write_all(&chunk)
                     .await
                     .context("Failed to write file")?;
+                if let Some(pb) = progress {
+                    pb.inc(chunk.len() as u64);
+                }
             }
             file.flush().await.context("Failed to write file")?;
-            Ok(())
+            Ok(total)
         }
         .await;
 
