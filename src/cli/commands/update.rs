@@ -88,10 +88,11 @@ pub async fn execute(args: UpdateArgs) -> Result<()> {
             continue;
         }
 
-        println!(
+        let started = std::time::Instant::now();
+        crate::utils::ui::header(&format!(
             "Updating {} {} → {}",
             package_name, installed.version, resolved.version
-        );
+        ));
 
         // The new version first, in its own directory; the old one goes only once the
         // new one is in place. Uninstalling first, as this did, left nothing installed
@@ -139,8 +140,11 @@ pub async fn execute(args: UpdateArgs) -> Result<()> {
             .await?;
 
         println!(
-            "✅ Updated {} {} → {}",
-            package_name, old_version, new_version
+            "✅ Updated {} {} → {} in {}",
+            package_name,
+            old_version,
+            new_version,
+            crate::utils::ui::human_duration(started.elapsed())
         );
     }
 

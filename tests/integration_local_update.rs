@@ -294,3 +294,89 @@ fn loopback_stays_refused_under_the_default_policy() {
     local.ora(&["install", "tool"]).assert().failure();
     assert!(!local.link().exists());
 }
+
+/// What an install says while it runs, outside a terminal (a script, a CI log): one line
+/// per step and no bar — a bar there is control characters. `--quiet` keeps the final
+/// line; `--verbose` adds what lies behind the steps.
+#[test]
+fn an_install_says_each_step_and_quiet_and_verbose_say_less_and_more() {
+    let mut server = mockito::Server::new();
+    let registry_dir = tempfile::tempdir().unwrap();
+    let registry_url = local_registry(registry_dir.path(), &server.url());
+    let _versions = server
+        .mock("GET", "/versions")
+        .with_body("v1.0.0\n")
+        .create();
+    let _v1 = publish(&mut server, "1.0.0", Checksum::Right);
+
+    let fresh = || {
+        let local = Local::new();
+        local
+            .ora(&["registry", "add", "local", &registry_url])
+            .assert()
+            .success();
+        local.ora(&["registry", "sync"]).assert().success();
+        local
+    };
+    let stdout = |local: &Local, args: &[&str]| {
+        let out = local
+            .ora(args)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(out).unwrap()
+    };
+
+    let normal = stdout(&fresh(), &["install", "tool"]);
+    for line in [
+        "→ tool 1.0.0 (registry local)",
+        "✓ Downloaded           tool-1.0.0.tar.gz · ",
+        "✓ Checksum             sha256 verified · checksums.txt",
+        "✓ Extracted            1 file",
+        "✓ Installed            ",
+        "✓ Linked               ~/.local/bin/tool",
+        "✅ Successfully installed tool 1.0.0 in ",
+    ] {
+        assert!(normal.contains(line), "missing {line:?} in:\n{normal}");
+    }
+    assert!(
+        !normal.contains('\u{1b}'),
+        "no control characters outside a terminal:\n{normal}"
+    );
+    let order: Vec<usize> = [
+        "→ tool",
+        "Downloaded",
+        "Checksum",
+        "Extracted",
+        "Installed",
+        "Linked",
+        "✅",
+    ]
+    .iter()
+    .map(|s| normal.find(s).unwrap())
+    .collect();
+    assert!(
+        order.windows(2).all(|w| w[0] < w[1]),
+        "steps out of order:\n{normal}"
+    );
+
+    let quiet = stdout(&fresh(), &["--quiet", "install", "tool"]);
+    assert_eq!(
+        quiet.lines().filter(|l| !l.trim().is_empty()).count(),
+        1,
+        "only the final line:\n{quiet}"
+    );
+    assert!(quiet.contains("✅ Successfully installed tool 1.0.0"));
+
+    let verbose = stdout(&fresh(), &["--verbose", "install", "tool"]);
+    assert!(
+        verbose.contains(&format!("{}/dl/1.0.0/tool-1.0.0.tar.gz", server.url())),
+        "the download URL behind the step:\n{verbose}"
+    );
+    assert!(
+        verbose.contains("tool_extract"),
+        "the extraction directory:\n{verbose}"
+    );
+}

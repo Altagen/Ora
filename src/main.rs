@@ -33,18 +33,21 @@ async fn main() -> Result<()> {
     // Default: WARN (only show warnings and errors, no timestamps)
     // --verbose: INFO (show info messages with timestamps)
     // --debug: DEBUG (show debug messages with timestamps)
-    let log_level = if cli.debug {
-        "debug"
-    } else if cli.verbose {
-        "info"
+    // --verbose is for the person reading an install (URLs, paths); the logs stay at
+    // warnings, so its lines are not drowned in timestamps. --debug is for Ora's own logs.
+    let log_level = if cli.debug { "debug" } else { "warn" };
+    utils::ui::set_verbosity(if cli.quiet {
+        utils::ui::Verbosity::Quiet
+    } else if cli.verbose || cli.debug {
+        utils::ui::Verbosity::Verbose
     } else {
-        "warn"
-    };
+        utils::ui::Verbosity::Normal
+    });
 
     let mut builder = env_logger::Builder::from_env(Env::default().default_filter_or(log_level));
 
     // Configure timestamp based on verbosity
-    if !cli.debug && !cli.verbose {
+    if !cli.debug {
         // Default mode: no timestamps for cleaner user-facing output
         builder.format_timestamp(None);
     }
