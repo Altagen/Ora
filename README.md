@@ -73,18 +73,36 @@ ora install ripgrep
 
 ## Installation
 
-### From Releases
-
-Download the pre-compiled binary for your platform from the [Releases page](https://github.com/Altagen/Ora/releases/latest):
+### For your account (recommended)
 
 ```bash
-# Linux x86_64
-curl -fsSL https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-linux-amd64.tar.gz | tar xz
-sudo install -m 755 ora /usr/local/bin/ora
+curl -fsSL https://raw.githubusercontent.com/Altagen/Ora/main/install.sh | sh
+```
 
-# macOS (Apple Silicon)
-curl -fsSL https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-macos-arm64.tar.gz | tar xz
-sudo install -m 755 ora /usr/local/bin/ora
+No sudo. The script downloads the release for your system, checks it against the
+release's `SHA256SUMS.txt`, and lets Ora install itself as one of its packages:
+`~/.local/bin/ora`, updated with `ora update ora`, removed with `ora uninstall ora`.
+`ORA_VERSION=0.2.10` before `sh` picks a version. To read the script before running it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Altagen/Ora/main/install.sh
+less install.sh && sh install.sh
+```
+
+### For every account of a shared machine
+
+The `.deb`, `.rpm` and `.pkg` of each [release](https://github.com/Altagen/Ora/releases/latest)
+install Ora system-wide, updated by the system's package manager. Each account can still
+install its own copy with the script above.
+
+### By hand
+
+```bash
+# Linux x86_64 — the archive and SHA256SUMS.txt, checked yourself
+curl -fsSLO https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-linux-amd64.tar.gz
+curl -fsSLO https://github.com/Altagen/Ora/releases/latest/download/SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt --ignore-missing && tar xzf ora-<version>-linux-amd64.tar.gz
+./ora install ora     # then Ora manages itself in ~/.local/bin
 ```
 
 ### From Source
