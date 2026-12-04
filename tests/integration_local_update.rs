@@ -66,7 +66,7 @@ url = "SERVER/dl/{version}/tool-{version}.tar.gz"
 binaries = ["tool"]
 
 [security.checksum]
-url = "SERVER/dl/{version}/checksums.txt"
+url = "SERVER/dl/{version}/SHA256SUMS.txt"
 algorithm = "sha256"
 format = "multi-hash"
 "#
@@ -110,7 +110,7 @@ fn publish(server: &mut mockito::Server, version: &str, checksum: Checksum) -> R
             .with_body(archive)
             .create(),
         _checksums: server
-            .mock("GET", format!("/dl/{version}/checksums.txt").as_str())
+            .mock("GET", format!("/dl/{version}/SHA256SUMS.txt").as_str())
             .with_body(listing)
             .create(),
     }
@@ -333,7 +333,7 @@ fn an_install_says_each_step_and_quiet_and_verbose_say_less_and_more() {
     for line in [
         "→ tool 1.0.0 (registry local)",
         "✓ Downloaded           tool-1.0.0.tar.gz · ",
-        "✓ Checksum             sha256 verified · checksums.txt",
+        "✓ Checksum             sha256 verified · SHA256SUMS.txt",
         "✓ Extracted            1 file",
         "✓ Installed            ",
         "✓ Linked               ~/.local/bin/tool",

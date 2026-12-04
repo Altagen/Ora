@@ -109,7 +109,10 @@ fn checksum_label(repo: &RepoConfig, version: &str, allow_insecure: bool) -> Str
                 .next()
                 .unwrap_or("checksum file")
                 .to_string();
-            format!("{:?} verified · {file}", c.algorithm).to_lowercase()
+            format!(
+                "{} verified · {file}",
+                format!("{:?}", c.algorithm).to_lowercase()
+            )
         }
         None if allow_insecure || repo.security.allow_insecure => {
             "none declared (insecure)".to_string()
