@@ -18,6 +18,10 @@ Security fixes are released immediately as patch versions with a clear advisory.
 
 ## ✅ Recently Shipped
 
+- **install.sh** — `curl … | sh` installs Ora for the account, never as root: the release
+  is checked against `SHA256SUMS.txt`, then Ora installs itself as a package, so
+  `ora update ora` and `ora uninstall ora` work without sudo. System-wide installs are the
+  `.deb`, `.rpm` and `.pkg`.
 - **0.2.10** — system dependencies: a `.repo` declares the libraries and commands a
   package needs and the package that provides each, per distribution family; Ora checks
   before downloading, prints the exact command, and runs it with the person's agreement
@@ -54,6 +58,15 @@ Isolate post-installation scripts to prevent arbitrary code execution.
 - No network access by default, timeout enforcement
 
 **Impact**: Limits damage from malicious post-install scripts.
+
+---
+
+### `--system` Installs
+`sudo ora install --system` runs a package's post-install script as root: `rite --install`
+then writes the launcher entry into root's home, where no one sees it. Ora itself is now
+installed per account (`install.sh`), and a shared machine has the system packages. Decide
+whether `--system` stays (and learns `--prefix /usr/local` for post-install scripts) or is
+deprecated in favour of installs per account.
 
 ---
 

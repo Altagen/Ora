@@ -15,7 +15,22 @@ This guide will help you get Ora up and running in minutes.
 
 ## Installation
 
-### Option 1: Pre-built Binaries (Recommended)
+### Recommended: for your account, in one line
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Altagen/Ora/main/install.sh | sh
+```
+
+It never asks for sudo. It downloads the release for your system, checks it against
+`SHA256SUMS.txt` before running anything, and lets Ora install itself as a package:
+`~/.local/bin/ora`, which `ora update ora` updates and `ora uninstall ora` removes. If
+another `ora` comes first on your `PATH` — an earlier system install — it says so and how to
+remove it. `curl … | ORA_VERSION=0.2.10 sh` installs a given version.
+
+The options below are for a machine several accounts share (system packages) or for
+installing by hand.
+
+### Option 1: Pre-built Binaries
 
 Download the latest release from [GitHub Releases](https://github.com/Altagen/Ora/releases).
 
