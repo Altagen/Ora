@@ -109,7 +109,10 @@ fn checksum_label(repo: &RepoConfig, version: &str, allow_insecure: bool) -> Str
                 .next()
                 .unwrap_or("checksum file")
                 .to_string();
-            format!("{:?} verified · {file}", c.algorithm).to_lowercase()
+            format!(
+                "{} verified · {file}",
+                format!("{:?}", c.algorithm).to_lowercase()
+            )
         }
         None if allow_insecure || repo.security.allow_insecure => {
             "none declared (insecure)".to_string()
@@ -177,6 +180,9 @@ pub(crate) async fn resolve(
     allow_insecure: bool,
 ) -> Result<Resolved> {
     let (repo_config, registry_source) = if let Some(repo_file) = repo_file {
+        // A file in repos.d is trusted only while nobody else can write it — checked each
+        // time it is read, an update included.
+        crate::registry::repos_dir::check_if_dropped(std::path::Path::new(repo_file))?;
         let content = tokio::fs::read_to_string(repo_file)
             .await
             .context("Failed to read .repo file")?;
@@ -191,6 +197,10 @@ pub(crate) async fn resolve(
         let (config, reg_name) =
             RegistryManager::find_package_in_specific_registry(package_name, registry).await?;
         (config, format!("registry:{}", reg_name))
+    } else if let Some((config, file)) = crate::registry::repos_dir::find(package_name)? {
+        // A definition dropped into repos.d: the person's own, read before any registry.
+        // Recorded like `--repo`, so `ora update` reads the same file again.
+        (config, format!("file:{}", file.display()))
     } else {
         let (config, reg_name) = RegistryManager::find_package(package_name).await?;
         (config, format!("registry:{}", reg_name))

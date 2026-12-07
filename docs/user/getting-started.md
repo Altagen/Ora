@@ -431,6 +431,32 @@ ora install --repo ./mypackage.repo
 
 ---
 
+### A directory of .repo files
+
+Drop a package's `.repo` into `~/.config/ora/repos.d/` and it installs by name, with no
+registry and no option — the way `/etc/yum.repos.d/` works:
+
+```sh
+mkdir -p ~/.config/ora/repos.d
+cp riced.repo ~/.config/ora/repos.d/
+ora install riced
+```
+
+- The file is named after its package: `riced.repo` defines `riced`.
+- `/etc/ora/repos.d/` is read too, for what an administrator or a system package provides.
+  Your own directory comes first.
+- A definition here comes **before** the registries: it is your own choice. `ora install`
+  always says where a package comes from.
+- Nothing is synced. A `.repo` holds no version, only where releases are, so
+  `ora update riced` finds new versions from the same file.
+- `ora search` lists these packages under `repos.d`; `name@registry` still installs a
+  registry's package of the same name.
+
+A `.repo` says what to download and may run a post-install script, so a file here is
+trusted like your configuration — and refused when someone else could have written it: the
+file and the directory must belong to you (or to root) and be writable by nobody else.
+Ora says so and gives the `chmod` that fixes it.
+
 ## Managing Packages
 
 ### List Installed Packages

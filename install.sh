@@ -20,7 +20,8 @@
 set -eu
 
 REPO="Altagen/Ora"
-REGISTRY_URL="https://github.com/${REPO}.git"
+# The packages live in a repository of their own, not in Ora's.
+REGISTRY_URL="https://github.com/Altagen/ora-registry.git"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'ora install: %s\n' "$*" >&2; exit 1; }

@@ -20,8 +20,12 @@ pub async fn execute(args: InfoArgs) -> Result<()> {
         println!();
     }
 
-    // Get info from registry
-    match RegistryManager::find_package(&args.package).await {
+    // A definition in repos.d comes first, as it does for an install; then the registries.
+    let found = match crate::registry::repos_dir::find(&args.package)? {
+        Some((config, file)) => Ok((config, format!("{} (repos.d)", file.display()))),
+        None => RegistryManager::find_package(&args.package).await,
+    };
+    match found {
         Ok((repo_config, registry_name)) => {
             println!("Package: {}", repo_config.name);
             println!("Description: {}", repo_config.description);

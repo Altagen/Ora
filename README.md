@@ -102,7 +102,7 @@ install its own copy with the script above.
 curl -fsSLO https://github.com/Altagen/Ora/releases/latest/download/ora-<version>-linux-amd64.tar.gz
 curl -fsSLO https://github.com/Altagen/Ora/releases/latest/download/SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt --ignore-missing && tar xzf ora-<version>-linux-amd64.tar.gz
-./ora registry add altagen https://github.com/Altagen/Ora.git && ./ora registry sync
+./ora registry add altagen https://github.com/Altagen/ora-registry.git && ./ora registry sync
 ./ora install ora     # then Ora manages itself in ~/.local/bin
 ```
 

@@ -71,6 +71,47 @@ pub fn migrate_global_config(config: &mut GlobalConfig) -> Result<()> {
     Ok(())
 }
 
+/// Where the Altagen registry lived until Ora 0.2.11: inside Ora's own repository.
+const ALTAGEN_REGISTRY_OLD: &str = "https://github.com/altagen/ora";
+/// Where it lives now: a repository of its own, holding only `.repo` files.
+pub const ALTAGEN_REGISTRY: &str = "https://github.com/Altagen/ora-registry.git";
+
+/// Point a registry still at Ora's own repository to the registry's repository.
+///
+/// Not a config-version step: the config's shape does not change, and raising its version
+/// would make an older Ora refuse to read it. Returns whether anything changed, so the
+/// caller saves only then. The stale clone is replaced at the next sync, which re-clones
+/// a registry whose address changed (`registry::sync`).
+///
+/// Only a registry reading the default `ora-registry/` directory is moved: one that named
+/// another directory of Ora's repository meant something else.
+pub fn relocate_moved_registries(config: &mut GlobalConfig) -> bool {
+    let mut moved = false;
+    for registry in &mut config.registries {
+        let url = registry
+            .url
+            .trim()
+            .trim_end_matches('/')
+            .trim_end_matches(".git")
+            .to_lowercase();
+        let default_dir = registry
+            .registry_dir
+            .as_deref()
+            .is_none_or(|d| d == "ora-registry");
+        if url == ALTAGEN_REGISTRY_OLD && default_dir {
+            log::info!(
+                "Registry '{}' moved: {} → {}",
+                registry.name,
+                registry.url,
+                ALTAGEN_REGISTRY
+            );
+            registry.url = ALTAGEN_REGISTRY.to_string();
+            moved = true;
+        }
+    }
+    moved
+}
+
 /// Migration from v0.0 (no version field) to v0.1
 fn migrate_config_v0_0_to_v0_1(_config: &mut GlobalConfig) -> Result<()> {
     log::debug!("Applying migration: config 0.0 → 0.1");
@@ -208,6 +249,53 @@ mod tests {
     use crate::config::installed::{InstalledDatabase, InstalledPackage};
     use chrono::Utc;
     use std::collections::HashMap;
+
+    /// A registry entry as a config file holds it, parsed the way the file is.
+    fn registry(name: &str, url: &str, dir: Option<&str>) -> crate::config::global::Registry {
+        let dir = dir
+            .map(|d| format!("registry_dir = \"{d}\"\n"))
+            .unwrap_or_default();
+        toml::from_str(&format!("name = \"{name}\"\nurl = \"{url}\"\n{dir}")).unwrap()
+    }
+
+    /// The Altagen registry left Ora's repository: every spelling of the old address moves,
+    /// the config's version does not, and nothing else is touched.
+    #[test]
+    fn the_registry_in_oras_own_repository_moves_to_its_own() {
+        let mut config = GlobalConfig {
+            config_version: CURRENT_CONFIG_VERSION.to_string(),
+            registries: vec![
+                registry("altagen", "https://github.com/Altagen/Ora.git", None),
+                registry(
+                    "spelled",
+                    "https://github.com/altagen/ora/",
+                    Some("ora-registry"),
+                ),
+                // Another directory of Ora's repository was another registry: left alone.
+                registry(
+                    "other-dir",
+                    "https://github.com/Altagen/Ora.git",
+                    Some("examples"),
+                ),
+                registry("someone", "https://github.com/someone/packages.git", None),
+            ],
+            ..Default::default()
+        };
+        assert!(relocate_moved_registries(&mut config));
+        let urls: Vec<&str> = config.registries.iter().map(|r| r.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                ALTAGEN_REGISTRY,
+                ALTAGEN_REGISTRY,
+                "https://github.com/Altagen/Ora.git",
+                "https://github.com/someone/packages.git",
+            ]
+        );
+        assert_eq!(config.config_version, CURRENT_CONFIG_VERSION);
+        // Done once: a second pass finds nothing, so the file is not rewritten each run.
+        assert!(!relocate_moved_registries(&mut config));
+    }
 
     #[test]
     fn test_migrate_config_v0_0_to_v0_1() {

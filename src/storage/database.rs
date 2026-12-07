@@ -27,8 +27,12 @@ pub async fn load_global_config() -> Result<GlobalConfig> {
                         return Err(e);
                     }
 
+                    // The Altagen registry left Ora's own repository for one of its own.
+                    let relocated =
+                        crate::config::migrations::relocate_moved_registries(&mut config);
+
                     // Save migrated config back to disk
-                    if config.config_version != old_version {
+                    if config.config_version != old_version || relocated {
                         log::info!(
                             "Config migrated from {} to {}",
                             old_version,
