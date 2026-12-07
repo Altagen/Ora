@@ -18,6 +18,12 @@ Security fixes are released immediately as patch versions with a clear advisory.
 
 ## ✅ Recently Shipped
 
+- **0.2.12** — the Altagen registry lives in a repository of its own
+  ([Altagen/ora-registry](https://github.com/Altagen/ora-registry)): a config still pointing
+  at Ora's repository is moved when it is loaded, and a registry whose address changed is
+  cloned afresh. A directory of `.repo` files, `~/.config/ora/repos.d` and
+  `/etc/ora/repos.d`, read before the registries and refused when someone else could have
+  written it. A failed sync and a failed update check say why.
 - **0.2.11** — an install says what it does: one line per step (dependencies, download,
   checksum, extraction, install, link), a progress bar with speed and time left in a
   terminal and plain lines elsewhere, the post-install script's command before and its
