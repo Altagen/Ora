@@ -74,9 +74,9 @@ pub async fn execute(args: UpdateArgs) -> Result<()> {
             Ok(r) => r,
             Err(e) => {
                 if !args.all {
-                    return Err(
-                        e.context(format!("Could not check '{}' for updates", package_name))
-                    );
+                    // The cause in the message itself: the top of an error chain is all
+                    // that gets printed, and "could not check" alone explains nothing.
+                    anyhow::bail!("Could not check '{package_name}' for updates: {e:#}");
                 }
                 log::warn!("Could not check '{}' for updates: {:#}", package_name, e);
                 continue;
