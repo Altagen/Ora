@@ -167,8 +167,8 @@ impl RegistryManager {
                 match RegistrySync::sync_registry(&registry.name, &registry.url).await {
                     Ok(_) => println!("    ✅ Synced successfully"),
                     Err(e) => {
-                        log::error!("Failed to sync registry '{}': {}", registry.name, e);
-                        println!("    ❌ Failed: {}", e);
+                        log::error!("Failed to sync registry '{}': {:#}", registry.name, e);
+                        println!("    ❌ Failed: {e:#}");
                     }
                 }
             }
