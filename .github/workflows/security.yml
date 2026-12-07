@@ -21,7 +21,7 @@ jobs:
     name: 🔒 Cargo Security Audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Setup Rust
         # The version and components are rust-toolchain.toml's; rustup reads it.
@@ -40,7 +40,7 @@ jobs:
     permissions:
       security-events: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Setup Rust
         # The version and components are rust-toolchain.toml's; rustup reads it.
@@ -65,7 +65,7 @@ jobs:
     name: 📋 Weekly SBOM
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Setup Rust
         # The version and components are rust-toolchain.toml's; rustup reads it.
