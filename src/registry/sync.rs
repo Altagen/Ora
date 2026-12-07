@@ -62,6 +62,15 @@ impl RegistrySync {
                 }
                 let registry_path = Cache::registry_path(name)?;
 
+                // A clone of another address — the registry moved, or its URL was edited
+                // in the config — is not this registry: pulling it would keep reading
+                // the old place under the new name. It is cloned afresh.
+                if registry_path.join(".git").exists() && !Self::clone_is_of(&registry_path, url) {
+                    log::info!("Registry '{}' changed address: cloning it afresh", name);
+                    std::fs::remove_dir_all(&registry_path)
+                        .context("Failed to remove the stale registry clone")?;
+                }
+
                 // Check if it's a git repository
                 if registry_path.join(".git").exists() {
                     // Pull latest changes
@@ -164,6 +173,27 @@ impl RegistrySync {
                 Ok(repo_config)
             }
         }
+    }
+
+    /// Whether the clone at `path` was made from `url` (its `origin`). An unreadable clone
+    /// is not: it gets replaced rather than pulled.
+    fn clone_is_of(path: &std::path::Path, url: &str) -> bool {
+        let same = |a: &str, b: &str| {
+            let norm = |s: &str| {
+                s.trim()
+                    .trim_end_matches('/')
+                    .trim_end_matches(".git")
+                    .to_lowercase()
+            };
+            norm(a) == norm(b)
+        };
+        let Ok(repo) = git2::Repository::open(path) else {
+            return false;
+        };
+        let Ok(origin) = repo.find_remote("origin") else {
+            return false;
+        };
+        origin.url().is_ok_and(|u| same(u, url))
     }
 
     fn git_clone(url: &str, dest: &PathBuf, branch: Option<&str>) -> Result<()> {
@@ -314,5 +344,40 @@ impl RegistrySync {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A clone is this registry's only when it came from this registry's address: after a
+    /// move, the old clone is not pulled under the new name.
+    #[test]
+    fn a_clone_of_another_address_is_not_this_registry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("altagen");
+        let repo = git2::Repository::init(&path).unwrap();
+        repo.remote("origin", "https://github.com/Altagen/Ora.git")
+            .unwrap();
+
+        assert!(RegistrySync::clone_is_of(
+            &path,
+            "https://github.com/Altagen/Ora.git"
+        ));
+        // The same address, spelled another way.
+        assert!(RegistrySync::clone_is_of(
+            &path,
+            "https://github.com/altagen/ora/"
+        ));
+        assert!(!RegistrySync::clone_is_of(
+            &path,
+            "https://github.com/Altagen/ora-registry.git"
+        ));
+        // Not a clone at all: replaced, not pulled.
+        assert!(!RegistrySync::clone_is_of(
+            dir.path(),
+            "https://github.com/Altagen/Ora.git"
+        ));
     }
 }
